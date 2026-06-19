@@ -160,6 +160,17 @@ async def health():
     return {"status": "ok"}
 
 
+@app.get("/api/system")
+async def system_info():
+    import torch
+    return {
+        "cuda_available": torch.cuda.is_available(),
+        "cuda_device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+        "python_version": sys.version.split()[0],
+        "torch_version": torch.__version__,
+    }
+
+
 @app.post("/api/upload")
 async def upload_image(file: UploadFile = File(...)):
     """上傳圖片，回傳 file_id 及圖片 base64 預覽"""

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
 import ImageCanvas from './components/ImageCanvas.vue'
 import type { Fixation } from './components/ImageCanvas.vue'
@@ -19,6 +19,19 @@ const config = ref<ModelConfigType>({
   device: 'cpu',
   resize: 1024,
   pixel_per_dva: 35.0,
+})
+
+// ── GPU 偵測（從後端查詢） ────────────────────────────────
+const hasCuda = ref(false)
+onMounted(async () => {
+  try {
+    const { data } = await axios.get(`${API}/api/system`)
+    hasCuda.value = data.cuda_available
+    if (data.cuda_available) addLog('[系統] 偵測到 CUDA GPU，可切換至 GPU 加速')
+    else addLog('[系統] 未偵測到 CUDA GPU，使用 CPU 模式')
+  } catch {
+    addLog('[系統] 後端連線中...', 'warn')
+  }
 })
 
 // ── 上傳圖片狀態 ──────────────────────────────────────────
@@ -42,9 +55,6 @@ const isDraggingOver = ref(false)
 const viewTab = ref<'original' | 'saliency'>('original')
 
 const canInfer = computed(() => fileId.value !== '' && !loading.value)
-const displaySrc = computed(() =>
-  viewTab.value === 'saliency' && saliencySrc.value ? saliencySrc.value : imageSrc.value
-)
 const displayW = computed(() => viewTab.value === 'saliency' && inferredW.value ? inferredW.value : imageW.value)
 const displayH = computed(() => viewTab.value === 'saliency' && inferredH.value ? inferredH.value : imageH.value)
 
@@ -129,57 +139,55 @@ async function runInfer() {
     </header>
 
     <main class="layout">
-      <!-- 左側面板 -->
+      <!-- 左側面板：sidebar 只負責捲軸，sidebar-inner 撐開自然高度 -->
       <aside class="sidebar">
-        <!-- 上傳區 -->
-        <div
-          class="upload-zone"
-          :class="{ over: isDraggingOver }"
-          @dragover.prevent="isDraggingOver = true"
-          @dragleave="isDraggingOver = false"
-          @drop.prevent="onDrop"
-          @click="($refs.fileInput as HTMLInputElement).click()"
-        >
-          <input ref="fileInput" type="file" accept="image/*" hidden @change="onFileInput" />
-          <template v-if="!imageSrc">
-            <div class="upload-icon">🖼</div>
-            <p class="upload-text">點擊或拖曳上傳圖片</p>
-            <p class="upload-hint">JPG / PNG / BMP / WEBP</p>
-          </template>
-          <template v-else>
-            <img :src="imageSrc" class="upload-thumb" />
-            <p class="upload-filename">{{ imageFilename }}</p>
-            <p class="upload-hint">{{ imageW }} × {{ imageH }} px</p>
-          </template>
+        <div class="sidebar-inner">
+          <!-- 上傳區 -->
+          <div
+            class="upload-zone"
+            :class="{ over: isDraggingOver }"
+            @dragover.prevent="isDraggingOver = true"
+            @dragleave="isDraggingOver = false"
+            @drop.prevent="onDrop"
+            @click="($refs.fileInput as HTMLInputElement).click()"
+          >
+            <input ref="fileInput" type="file" accept="image/*" hidden @change="onFileInput" />
+            <template v-if="!imageSrc">
+              <div class="upload-icon">🖼</div>
+              <p class="upload-text">點擊或拖曳上傳圖片</p>
+              <p class="upload-hint">JPG / PNG / BMP / WEBP</p>
+            </template>
+            <template v-else>
+              <img :src="imageSrc" class="upload-thumb" />
+              <p class="upload-filename">{{ imageFilename }}</p>
+              <p class="upload-hint">{{ imageW }} × {{ imageH }} px</p>
+            </template>
+          </div>
+
+          <!-- 模型設定 -->
+          <ModelConfig v-model="config" :has-cuda="hasCuda" />
+
+          <!-- DeepGaze III 提示 -->
+          <div v-if="config.model === 'III'" class="info-box purple">
+            <p class="info-title">眼動路徑模式</p>
+            <p class="info-body">
+              在右側圖片上<strong>左鍵點擊</strong>新增注視點，<strong>右鍵</strong>刪除，<strong>拖曳</strong>移動。
+              模型會根據你的路徑預測下一個注視位置。
+            </p>
+            <p class="info-body" v-if="fixations.length > 0">
+              已標記 <strong>{{ fixations.length }}</strong> 個注視點
+            </p>
+          </div>
+
+          <!-- 執行按鈕 -->
+          <button class="btn-run" :disabled="!canInfer" @click="runInfer">
+            <span v-if="loading" class="spinner" />
+            <span v-else>▶ 開始分析</span>
+          </button>
+
+          <!-- Log -->
+          <LogViewer :logs="logs" @clear="clearLogs" />
         </div>
-
-        <!-- 模型設定 -->
-        <ModelConfig v-model="config" :has-cuda="false" />
-
-        <!-- DeepGaze III 提示 -->
-        <div v-if="config.model === 'III'" class="info-box purple">
-          <p class="info-title">眼動路徑模式</p>
-          <p class="info-body">
-            在右側圖片上<strong>左鍵點擊</strong>新增注視點，<strong>右鍵</strong>刪除，<strong>拖曳</strong>移動。
-            模型會根據你的路徑預測下一個注視位置。
-          </p>
-          <p class="info-body" v-if="fixations.length > 0">
-            已標記 <strong>{{ fixations.length }}</strong> 個注視點
-          </p>
-        </div>
-
-        <!-- 執行按鈕 -->
-        <button
-          class="btn-run"
-          :disabled="!canInfer"
-          @click="runInfer"
-        >
-          <span v-if="loading" class="spinner" />
-          <span v-else>▶ 開始分析</span>
-        </button>
-
-        <!-- Log -->
-        <LogViewer :logs="logs" @clear="clearLogs" />
       </aside>
 
       <!-- 主工作區 -->
@@ -234,37 +242,42 @@ input { font-family: inherit; }
 </style>
 
 <style scoped>
-.app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+/* ── 整體框架 ── */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;          /* 鎖定視窗高度 */
+}
 
 /* 頂部 */
 .topbar {
+  flex-shrink: 0;         /* 頂部不壓縮 */
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 20px; height: 52px;
   background: #12121e; border-bottom: 1px solid #2a2a3a;
-  flex-shrink: 0;
 }
 .topbar-brand { display: flex; align-items: center; gap: 10px; }
 .brand-icon { font-size: 20px; }
 .brand-name { font-size: 16px; font-weight: 700; color: #e0e0f8; }
-.brand-sub { font-size: 12px; color: #5050808; color: #50508a; }
+.brand-sub { font-size: 12px; color: #50508a; }
 .topbar-status { display: flex; align-items: center; gap: 6px; }
 .ws-dot { width: 8px; height: 8px; border-radius: 50%; }
 .ws-dot.on { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
 .ws-dot.off { background: #ef4444; }
-.ws-label { font-size: 12px; color: #6060908; color: #606090; }
+.ws-label { font-size: 12px; color: #606090; }
 
-/* 版面 */
+/* ── 主版面：剩餘高度，兩欄各自捲動 ── */
 .layout {
+  flex: 1;                /* 佔滿 topbar 以下的所有空間 */
+  min-height: 0;          /* ★ 關鍵：允許 flex 子元素被壓縮，捲軸才能出現 */
   display: grid;
   grid-template-columns: 320px 1fr;
-  flex: 1;
   overflow: hidden;
 }
 
-/* 側欄 */
+/* 側欄：只負責捲軸容器 */
 .sidebar {
-  display: flex; flex-direction: column; gap: 12px;
-  padding: 14px 12px;
+  min-height: 0;
   overflow-y: auto;
   background: #0f0f1a;
   border-right: 1px solid #1e1e2e;
@@ -272,8 +285,17 @@ input { font-family: inherit; }
 .sidebar::-webkit-scrollbar { width: 4px; }
 .sidebar::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 2px; }
 
+/* 內層：自然高度堆疊，撐開讓 sidebar 產生捲軸 */
+.sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 12px;
+}
+
 /* 上傳 */
 .upload-zone {
+  flex-shrink: 0;
   border: 1.5px dashed #2a2a4a; border-radius: 10px;
   padding: 16px; text-align: center; cursor: pointer;
   transition: all .15s; background: #12121e;
@@ -288,7 +310,7 @@ input { font-family: inherit; }
 .upload-filename { font-size: 12px; color: #a0a0c0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 資訊框 */
-.info-box { border-radius: 8px; padding: 10px 12px; border: 1px solid; }
+.info-box { flex-shrink: 0; border-radius: 8px; padding: 10px 12px; border: 1px solid; }
 .info-box.purple { background: #1a1030; border-color: #4a2a7a; }
 .info-title { font-size: 12px; font-weight: 700; color: #b090e0; margin-bottom: 4px; }
 .info-body { font-size: 12px; color: #9080b0; line-height: 1.5; }
@@ -296,6 +318,7 @@ input { font-family: inherit; }
 
 /* 執行按鈕 */
 .btn-run {
+  flex-shrink: 0;
   width: 100%; padding: 12px; border-radius: 10px;
   background: linear-gradient(135deg, #2563eb, #7c3aed);
   border: none; color: #fff; font-size: 15px; font-weight: 700;
@@ -315,12 +338,16 @@ input { font-family: inherit; }
 
 /* 工作區 */
 .workspace {
+  min-height: 0;          /* ★ grid 子元素 */
+  overflow-y: auto;
   display: flex; flex-direction: column;
   padding: 16px;
-  overflow: hidden;
   position: relative;
   background: #0a0a12;
 }
+.workspace::-webkit-scrollbar { width: 4px; }
+.workspace::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 2px; }
+
 .view-tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-shrink: 0; }
 .view-tabs button {
   font-size: 13px; padding: 6px 16px; border-radius: 8px;
@@ -341,9 +368,9 @@ input { font-family: inherit; }
 /* 載入遮罩 */
 .loading-overlay {
   position: absolute; inset: 0;
-  background: rgba(10,10,18,.7);
+  background: rgba(10,10,18,.75);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; border-radius: 8px;
+  gap: 14px;
   backdrop-filter: blur(2px);
 }
 .loading-spinner {

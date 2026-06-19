@@ -118,7 +118,49 @@ function applyDva() {
         <!-- DVA 計算機 -->
         <transition name="fade">
           <div v-if="showCalc" class="dva-calc">
-            <p class="calc-title">依螢幕規格計算</p>
+
+            <!-- 原理說明 -->
+            <div class="dva-explain">
+              <p class="calc-section-title">什麼是 Pixel / DVA？</p>
+              <p class="calc-body">
+                <strong>DVA（Degree of Visual Angle，視角度）</strong> 是人眼感知空間的單位。
+                「1 度視角」在螢幕上佔幾個像素，取決於螢幕尺寸與觀看距離，統稱為 <strong>pixel_per_dva</strong>。
+              </p>
+              <p class="calc-body">
+                DeepGaze MSDB 使用此參數將圖片縮放至人眼實際感知的多個空間頻率尺度，
+                確保模型預測與真實眼動實驗條件一致。
+              </p>
+
+              <p class="calc-section-title" style="margin-top:10px">計算公式</p>
+              <div class="formula-box">
+                <code>pixel_per_dva = (螢幕寬px ÷ 螢幕實體寬cm) × 觀看距離cm × (π ÷ 180)</code>
+              </div>
+              <p class="calc-body" style="margin-top:6px">
+                其中 π÷180 ≈ 0.01745，是將 1 度角轉換為弧度再換算成公分的係數。
+              </p>
+
+              <p class="calc-section-title" style="margin-top:10px">常見情境參考值</p>
+              <table class="ref-table">
+                <thead>
+                  <tr><th>情境</th><th>螢幕</th><th>距離</th><th>px/DVA</th></tr>
+                </thead>
+                <tbody>
+                  <tr class="highlight"><td>MIT1003 標準</td><td>1024px / 38cm</td><td>75 cm</td><td>35</td></tr>
+                  <tr><td>一般辦公室螢幕</td><td>1920px / 53cm</td><td>60 cm</td><td>~38</td></tr>
+                  <tr><td>設計師大螢幕</td><td>2560px / 60cm</td><td>80 cm</td><td>~59</td></tr>
+                  <tr><td>13" 筆電</td><td>1920px / 29cm</td><td>50 cm</td><td>~58</td></tr>
+                  <tr><td>手機（手持）</td><td>1080px / 6.5cm</td><td>35 cm</td><td>~102</td></tr>
+                </tbody>
+              </table>
+              <p class="calc-body" style="margin-top:6px">
+                💡 不知道拍攝設備規格時，使用 <strong>35</strong> 是合理的通用預設值。
+              </p>
+            </div>
+
+            <hr class="calc-divider" />
+
+            <!-- 計算機 -->
+            <p class="calc-section-title">依螢幕規格計算</p>
             <div class="calc-grid">
               <label>螢幕寬（像素）</label>
               <input type="number" v-model.number="calcW_px" />
@@ -131,9 +173,6 @@ function applyDva() {
               計算結果：<strong>{{ calculatedDva }}</strong> px/DVA
               <button class="btn-apply" @click="applyDva">套用</button>
             </div>
-            <p class="calc-hint">
-              不確定可直接使用預設 <strong>35</strong>（MIT1003 一般螢幕標準）
-            </p>
           </div>
         </transition>
       </div>
@@ -209,12 +248,44 @@ label { font-size: 13px; color: #c0c0d8; }
 }
 .btn-calc:hover { background: #333350; }
 
-/* 計算機 */
+/* 計算機展開面板 */
 .dva-calc {
-  background: #151520; border-radius: 8px; padding: 12px 14px;
-  border: 1px solid #2a2a4a;
+  background: #151520; border-radius: 8px; padding: 14px 14px;
+  border: 1px solid #2a2a4a; display: flex; flex-direction: column; gap: 0;
+  max-height: 480px; overflow-y: auto;
 }
-.calc-title { font-size: 12px; color: #8080a0; margin: 0 0 8px; }
+.dva-calc::-webkit-scrollbar { width: 3px; }
+.dva-calc::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 2px; }
+
+/* 說明區塊 */
+.dva-explain { display: flex; flex-direction: column; gap: 4px; }
+.calc-section-title {
+  font-size: 10px; font-weight: 700; color: #505075;
+  text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px;
+}
+.calc-body { font-size: 11px; color: #70708a; line-height: 1.6; margin: 2px 0; }
+.calc-body strong { color: #9090b8; }
+
+.formula-box {
+  background: #0a0a18; border: 1px solid #252540;
+  border-radius: 6px; padding: 7px 10px; margin: 4px 0;
+}
+.formula-box code {
+  font-family: 'Cascadia Code', Consolas, monospace;
+  font-size: 10.5px; color: #7dd3fc; white-space: pre-wrap; word-break: break-all;
+}
+
+.ref-table { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-top: 4px; }
+.ref-table th {
+  color: #404060; font-weight: 600; padding: 3px 6px;
+  border-bottom: 1px solid #202035; text-align: left;
+}
+.ref-table td { color: #70708a; padding: 3px 6px; border-bottom: 1px solid #181825; }
+.ref-table tr.highlight td { color: #90c8ff; background: #0a1022; font-weight: 600; }
+
+.calc-divider { border: none; border-top: 1px solid #222235; margin: 12px 0 10px; }
+
+/* 輸入區 */
 .calc-grid {
   display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center;
 }
@@ -233,7 +304,6 @@ label { font-size: 13px; color: #c0c0d8; }
   background: #2563eb; border: none; color: #fff; cursor: pointer;
 }
 .btn-apply:hover { background: #1d4ed8; }
-.calc-hint { font-size: 11px; color: #6060808; margin: 6px 0 0; color: #666; }
 .fade-enter-active, .fade-leave-active { transition: opacity .2s, transform .2s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; transform: translateY(-4px); }
 </style>
