@@ -10,179 +10,168 @@ import { useLogSocket } from './composables/useLogSocket'
 
 const API = 'http://localhost:8000'
 
-// ── Log WebSocket ──────────────────────────────────────────
 const { logs, connected, addLog, clearLogs } = useLogSocket('ws://localhost:8000/ws/log')
 
-// ── 模型設定 ──────────────────────────────────────────────
-const config = ref<ModelConfigType>({
-  model: 'IIE',
-  device: 'cpu',
-  resize: 1024,
-  pixel_per_dva: 35.0,
-})
+const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024, pixel_per_dva: 35.0 })
 
-// ── GPU 偵測（從後端查詢） ────────────────────────────────
+// ── 主題切換 ─────────────────────────────────────────────
+const isDark = ref(true)
+function initTheme() {
+  const saved = localStorage.getItem('dg-theme')
+  isDark.value = saved ? saved === 'dark' : true
+  applyTheme()
+}
+function applyTheme() {
+  document.documentElement.classList.toggle('dark', isDark.value)
+  document.documentElement.classList.toggle('light', !isDark.value)
+}
+function toggleTheme() {
+  isDark.value = !isDark.value
+  localStorage.setItem('dg-theme', isDark.value ? 'dark' : 'light')
+  applyTheme()
+}
+
 const hasCuda = ref(false)
 onMounted(async () => {
+  initTheme()
   try {
     const { data } = await axios.get(`${API}/api/system`)
     hasCuda.value = data.cuda_available
     if (data.cuda_available) addLog('[系統] 偵測到 CUDA GPU，可切換至 GPU 加速')
     else addLog('[系統] 未偵測到 CUDA GPU，使用 CPU 模式')
-  } catch {
-    addLog('[系統] 後端連線中...', 'warn')
-  }
+  } catch { addLog('[系統] 後端連線中...', 'warn') }
 })
 
-// ── 上傳圖片狀態 ──────────────────────────────────────────
-const fileId = ref('')
-const imageSrc = ref('')
-const imageW = ref(0)
-const imageH = ref(0)
-const imageFilename = ref('')
-
-// ── 推論結果 ──────────────────────────────────────────────
-const saliencySrc = ref('')
-const inferredW = ref(0)
-const inferredH = ref(0)
-
-// ── 眼動點（III 專用） ────────────────────────────────────
+const fileId = ref(''); const imageSrc = ref(''); const imageW = ref(0); const imageH = ref(0); const imageFilename = ref('')
+const saliencySrc = ref(''); const inferredW = ref(0); const inferredH = ref(0)
 const fixations = ref<Fixation[]>([])
-
-// ── UI 狀態 ──────────────────────────────────────────────
-const loading = ref(false)
-const isDraggingOver = ref(false)
-const viewTab = ref<'original' | 'saliency'>('original')
-
+const loading = ref(false); const isDraggingOver = ref(false); const viewTab = ref<'original' | 'saliency'>('original')
 const canInfer = computed(() => fileId.value !== '' && !loading.value)
 const displayW = computed(() => viewTab.value === 'saliency' && inferredW.value ? inferredW.value : imageW.value)
 const displayH = computed(() => viewTab.value === 'saliency' && inferredH.value ? inferredH.value : imageH.value)
 
-// ── 上傳處理 ──────────────────────────────────────────────
 async function handleFile(file: File) {
-  const form = new FormData()
-  form.append('file', file)
-  addLog(`[上傳] ${file.name}`)
+  const form = new FormData(); form.append('file', file); addLog(`[上傳] ${file.name}`)
   try {
     const { data } = await axios.post(`${API}/api/upload`, form)
-    fileId.value = data.file_id
-    imageSrc.value = data.preview
-    imageW.value = data.width
-    imageH.value = data.height
-    imageFilename.value = data.filename
-    saliencySrc.value = ''
-    fixations.value = []
-    viewTab.value = 'original'
+    fileId.value = data.file_id; imageSrc.value = data.preview; imageW.value = data.width
+    imageH.value = data.height; imageFilename.value = data.filename
+    saliencySrc.value = ''; fixations.value = []; viewTab.value = 'original'
     addLog(`[完成] 圖片載入：${data.width}×${data.height}`)
-  } catch (e: any) {
-    addLog(`[錯誤] 上傳失敗：${e.message}`, 'error')
-  }
+  } catch (e: any) { addLog(`[錯誤] 上傳失敗：${e.message}`, 'error') }
 }
+function onFileInput(e: Event) { const f = (e.target as HTMLInputElement).files?.[0]; if (f) handleFile(f) }
+function onDrop(e: DragEvent) { isDraggingOver.value = false; const f = e.dataTransfer?.files?.[0]; if (f) handleFile(f) }
 
-function onFileInput(e: Event) {
-  const f = (e.target as HTMLInputElement).files?.[0]
-  if (f) handleFile(f)
-}
-
-function onDrop(e: DragEvent) {
-  isDraggingOver.value = false
-  const f = e.dataTransfer?.files?.[0]
-  if (f) handleFile(f)
-}
-
-// ── 推論 ──────────────────────────────────────────────────
 async function runInfer() {
   if (!canInfer.value) return
-  loading.value = true
-  saliencySrc.value = ''
+  loading.value = true; saliencySrc.value = ''
   addLog(`[推論] 開始，模型：DeepGaze${config.value.model}`)
-
   try {
     const payload: Record<string, unknown> = {
-      file_id: fileId.value,
-      model: config.value.model,
-      device: config.value.device,
-      resize: config.value.resize,
-      pixel_per_dva: config.value.pixel_per_dva,
+      file_id: fileId.value, model: config.value.model, device: config.value.device,
+      resize: config.value.resize, pixel_per_dva: config.value.pixel_per_dva,
     }
-    if (config.value.model === 'III') {
-      payload.fixations = fixations.value
-    }
-
+    if (config.value.model === 'III') payload.fixations = fixations.value
     const { data } = await axios.post(`${API}/api/infer`, payload)
-    saliencySrc.value = data.saliency
-    inferredW.value = data.width
-    inferredH.value = data.height
-    viewTab.value = 'saliency'
-    addLog('[完成] 顯著圖已產生')
-  } catch (e: any) {
-    addLog(`[錯誤] ${e.response?.data?.error ?? e.message}`, 'error')
-  } finally {
-    loading.value = false
-  }
+    saliencySrc.value = data.saliency; inferredW.value = data.width; inferredH.value = data.height
+    viewTab.value = 'saliency'; addLog('[完成] 顯著圖已產生')
+  } catch (e: any) { addLog(`[錯誤] ${e.response?.data?.error ?? e.message}`, 'error')
+  } finally { loading.value = false }
 }
 </script>
 
 <template>
   <div class="app">
-    <!-- 頂部導覽 -->
     <header class="topbar">
       <div class="topbar-brand">
-        <span class="brand-icon">👁</span>
-        <span class="brand-name">DeepGaze UI</span>
-        <span class="brand-sub">視覺顯著性分析工具</span>
+        <div class="brand-mark">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1" opacity="0.4"/>
+            <circle cx="10" cy="10" r="4" fill="currentColor" opacity="0.85"/>
+            <circle cx="10" cy="10" r="1.2" fill="var(--bg-base)"/>
+          </svg>
+        </div>
+        <span class="brand-name">DeepGaze</span>
+        <span class="brand-sep"></span>
+        <span class="brand-sub">視覺顯著性分析</span>
       </div>
-      <div class="topbar-status">
-        <span class="ws-dot" :class="connected ? 'on' : 'off'" />
-        <span class="ws-label">{{ connected ? '後端已連線' : '等待後端...' }}</span>
+      <div class="topbar-right">
+        <!-- 主題切換 -->
+        <button class="theme-toggle" @click="toggleTheme" :title="isDark ? '切換至淺色' : '切換至深色'">
+          <transition name="icon-swap" mode="out-in">
+            <svg v-if="isDark" key="sun" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.3"/>
+              <path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3.05 3.05l1.06 1.06M11.89 11.89l1.06 1.06M3.05 12.95l1.06-1.06M11.89 4.11l1.06-1.06" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+            <svg v-else key="moon" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M13.5 9.5A6 6 0 016.5 2.5a6 6 0 100 11 6 6 0 007-4z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+            </svg>
+          </transition>
+        </button>
+        <div class="ws-badge" :class="connected ? 'on' : 'off'">
+          <span class="ws-dot"></span>
+          <span>{{ connected ? 'Connected' : 'Offline' }}</span>
+        </div>
       </div>
     </header>
 
     <main class="layout">
-      <!-- 左側面板：sidebar 只負責捲軸，sidebar-inner 撐開自然高度 -->
       <aside class="sidebar">
         <div class="sidebar-inner">
-          <!-- 上傳區 -->
-          <div
-            class="upload-zone"
-            :class="{ over: isDraggingOver }"
+
+          <!-- 上傳 -->
+          <div class="upload-zone" :class="{ over: isDraggingOver, filled: !!imageSrc }"
             @dragover.prevent="isDraggingOver = true"
             @dragleave="isDraggingOver = false"
             @drop.prevent="onDrop"
-            @click="($refs.fileInput as HTMLInputElement).click()"
-          >
+            @click="($refs.fileInput as HTMLInputElement).click()">
             <input ref="fileInput" type="file" accept="image/*" hidden @change="onFileInput" />
             <template v-if="!imageSrc">
-              <div class="upload-icon">🖼</div>
-              <p class="upload-text">點擊或拖曳上傳圖片</p>
-              <p class="upload-hint">JPG / PNG / BMP / WEBP</p>
+              <svg class="upload-icon-svg" width="28" height="28" viewBox="0 0 28 28" fill="none">
+                <rect x="3" y="7" width="22" height="16" rx="2" stroke="currentColor" stroke-width="1.1"/>
+                <circle cx="10.5" cy="13.5" r="2.2" stroke="currentColor" stroke-width="1.1"/>
+                <path d="M3 19.5l6-5 4.5 4.5 3.5-3.5 7 4.5" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+                <path d="M18 3l0 6M15.5 5.5L18 3l2.5 2.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <p class="up-title">上傳圖片</p>
+              <p class="up-sub">拖曳 或 點擊選擇 · JPG PNG WEBP</p>
             </template>
             <template v-else>
-              <img :src="imageSrc" class="upload-thumb" />
-              <p class="upload-filename">{{ imageFilename }}</p>
-              <p class="upload-hint">{{ imageW }} × {{ imageH }} px</p>
+              <img :src="imageSrc" class="upload-preview" />
+              <div class="upload-info">
+                <p class="up-filename">{{ imageFilename }}</p>
+                <p class="up-sub">{{ imageW }} × {{ imageH }} px</p>
+              </div>
+              <div class="upload-hover-mask">更換圖片</div>
             </template>
           </div>
 
           <!-- 模型設定 -->
           <ModelConfig v-model="config" :has-cuda="hasCuda" />
 
-          <!-- DeepGaze III 提示 -->
-          <div v-if="config.model === 'III'" class="info-box purple">
-            <p class="info-title">眼動路徑模式</p>
-            <p class="info-body">
-              在右側圖片上<strong>左鍵點擊</strong>新增注視點，<strong>右鍵</strong>刪除，<strong>拖曳</strong>移動。
-              模型會根據你的路徑預測下一個注視位置。
-            </p>
-            <p class="info-body" v-if="fixations.length > 0">
-              已標記 <strong>{{ fixations.length }}</strong> 個注視點
-            </p>
-          </div>
+          <!-- III 提示 -->
+          <transition name="tip">
+            <div v-if="config.model === 'III'" class="scanpath-tip">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="flex-shrink:0;margin-top:1px">
+                <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.1"/>
+                <path d="M6.5 5.5v3.5M6.5 4v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+              </svg>
+              <div>
+                <p class="tip-title">眼動路徑模式</p>
+                <p class="tip-body">左鍵新增 · 右鍵刪除 · 拖曳調整</p>
+                <span v-if="fixations.length > 0" class="tip-count">{{ fixations.length }} 個注視點</span>
+              </div>
+            </div>
+          </transition>
 
-          <!-- 執行按鈕 -->
+          <!-- 執行 -->
           <button class="btn-run" :disabled="!canInfer" @click="runInfer">
-            <span v-if="loading" class="spinner" />
-            <span v-else>▶ 開始分析</span>
+            <span v-if="loading" class="run-spinner"></span>
+            <template v-else>
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="currentColor"><path d="M2 1.5l7.5 4-7.5 4z"/></svg>
+              開始分析
+            </template>
           </button>
 
           <!-- Log -->
@@ -190,195 +179,283 @@ async function runInfer() {
         </div>
       </aside>
 
-      <!-- 主工作區 -->
       <section class="workspace">
-        <!-- Tab 切換 -->
-        <div v-if="imageSrc" class="view-tabs">
-          <button :class="{ active: viewTab === 'original' }" @click="viewTab = 'original'">
-            原始圖片
-          </button>
-          <button
-            :class="{ active: viewTab === 'saliency' }"
-            :disabled="!saliencySrc"
-            @click="saliencySrc && (viewTab = 'saliency')"
-          >
-            顯著圖疊加
-          </button>
+        <div v-if="imageSrc" class="tab-bar">
+          <button :class="{ active: viewTab === 'original' }" @click="viewTab = 'original'">原始</button>
+          <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">顯著圖</button>
         </div>
 
-        <!-- 空狀態 -->
         <div v-if="!imageSrc" class="empty-state">
-          <div class="empty-icon">🎯</div>
-          <p>請從左側上傳圖片開始分析</p>
+          <div class="empty-eye">
+            <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
+              <ellipse cx="36" cy="36" rx="30" ry="18" stroke="currentColor" stroke-width="0.8"/>
+              <circle cx="36" cy="36" r="10" stroke="currentColor" stroke-width="0.8" opacity="0.6"/>
+              <circle cx="36" cy="36" r="4" fill="currentColor" opacity="0.3"/>
+              <circle cx="38.5" cy="33.5" r="1.5" fill="currentColor" opacity="0.5"/>
+            </svg>
+          </div>
+          <p class="empty-title">上傳圖片以開始分析</p>
+          <p class="empty-body">將圖片拖曳至左側面板</p>
         </div>
 
-        <!-- Canvas -->
-        <ImageCanvas
-          v-else
+        <ImageCanvas v-else
           :image-src="imageSrc"
           :saliency-src="viewTab === 'saliency' ? saliencySrc : ''"
-          :width="displayW"
-          :height="displayH"
-          :model-name="config.model"
-          :fixations="fixations"
+          :width="displayW" :height="displayH"
+          :model-name="config.model" :fixations="fixations"
           @update:fixations="fixations = $event"
         />
 
-        <!-- 載入遮罩 -->
-        <div v-if="loading" class="loading-overlay">
-          <div class="loading-spinner" />
-          <p>推論中，請稍候...</p>
-        </div>
+        <transition name="fade">
+          <div v-if="loading" class="loading-veil">
+            <div class="loading-orb"></div>
+            <p class="loading-label">Analyzing</p>
+            <p class="loading-sub">模型推論中，請稍候</p>
+          </div>
+        </transition>
       </section>
     </main>
   </div>
 </template>
 
-<style>
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: #0a0a12; color: #e0e0f0; font-family: system-ui, sans-serif; }
-button { font-family: inherit; }
-input { font-family: inherit; }
-</style>
-
 <style scoped>
-/* ── 整體框架 ── */
-.app {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;          /* 鎖定視窗高度 */
-}
+.app { display: flex; flex-direction: column; height: 100vh; }
 
-/* 頂部 */
+/* ── Topbar ── */
 .topbar {
-  flex-shrink: 0;         /* 頂部不壓縮 */
+  flex-shrink: 0; height: 52px;
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0 20px; height: 52px;
-  background: #12121e; border-bottom: 1px solid #2a2a3a;
+  padding: 0 22px;
+  background: var(--topbar-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border-faint);
+  z-index: 20;
 }
-.topbar-brand { display: flex; align-items: center; gap: 10px; }
-.brand-icon { font-size: 20px; }
-.brand-name { font-size: 16px; font-weight: 700; color: #e0e0f8; }
-.brand-sub { font-size: 12px; color: #50508a; }
-.topbar-status { display: flex; align-items: center; gap: 6px; }
-.ws-dot { width: 8px; height: 8px; border-radius: 50%; }
-.ws-dot.on { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
-.ws-dot.off { background: #ef4444; }
-.ws-label { font-size: 12px; color: #606090; }
+.topbar-brand { display: flex; align-items: center; gap: 9px; }
+.brand-mark { color: var(--accent-violet); display: flex; align-items: center; }
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 17px; font-weight: 600; letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+.brand-sep {
+  width: 1px; height: 14px;
+  background: var(--border-soft); margin: 0 4px;
+}
+.brand-sub {
+  font-size: 10px; color: var(--text-muted);
+  letter-spacing: 0.1em; text-transform: uppercase;
+}
+.topbar-right { display: flex; align-items: center; gap: 10px; }
 
-/* ── 主版面：剩餘高度，兩欄各自捲動 ── */
-.layout {
-  flex: 1;                /* 佔滿 topbar 以下的所有空間 */
-  min-height: 0;          /* ★ 關鍵：允許 flex 子元素被壓縮，捲軸才能出現 */
-  display: grid;
-  grid-template-columns: 320px 1fr;
+/* 主題切換按鈕 */
+.theme-toggle {
+  display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-faint);
+  color: var(--text-secondary);
+  transition: all 0.2s ease;
+}
+.theme-toggle:hover { background: var(--bg-elevated); color: var(--text-primary); border-color: var(--border-soft); }
+
+.ws-badge {
+  display: flex; align-items: center; gap: 6px;
+  font-family: var(--font-mono); font-size: 10.5px;
+  padding: 3px 10px; border-radius: 20px;
+  border: 1px solid var(--border-faint);
+  background: var(--bg-surface);
+}
+.ws-badge.on { color: var(--accent-teal); border-color: rgba(94,234,212,0.2); }
+.ws-badge.off { color: var(--text-muted); }
+.ws-dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: currentColor;
+}
+.ws-badge.on .ws-dot { animation: pulse-dot 2.5s ease-in-out infinite; }
+@keyframes pulse-dot {
+  0%,100% { box-shadow: 0 0 4px rgba(94,234,212,0.5); }
+  50%      { box-shadow: 0 0 10px rgba(94,234,212,1); }
+}
+
+/* ── Layout ── */
+.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 1fr; }
+
+/* ── Sidebar ── */
+.sidebar {
+  min-height: 0; overflow-y: auto;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border-faint);
+}
+.sidebar-inner { display: flex; flex-direction: column; gap: 9px; padding: 14px 12px 28px; }
+
+/* ── Upload ── */
+.upload-zone {
+  position: relative;
+  border: 1px dashed var(--border-soft);
+  border-radius: var(--radius-lg);
+  padding: 20px 14px;
+  cursor: pointer; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+  min-height: 108px;
+  background: var(--bg-surface);
+  transition: all 0.3s ease;
   overflow: hidden;
 }
-
-/* 側欄：只負責捲軸容器 */
-.sidebar {
-  min-height: 0;
-  overflow-y: auto;
-  background: #0f0f1a;
-  border-right: 1px solid #1e1e2e;
+.upload-zone::after {
+  content: '';
+  position: absolute; inset: 0; border-radius: var(--radius-lg);
+  background: radial-gradient(ellipse at 50% -20%, rgba(167,139,250,0.08) 0%, transparent 60%);
+  opacity: 0; transition: opacity 0.3s;
 }
-.sidebar::-webkit-scrollbar { width: 4px; }
-.sidebar::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 2px; }
+.upload-zone:hover::after, .upload-zone.over::after { opacity: 1; }
+.upload-zone:hover, .upload-zone.over {
+  border-color: rgba(167,139,250,0.28);
+  background: rgba(167,139,250,0.03);
+}
+.upload-icon-svg { color: var(--text-muted); transition: color 0.3s, transform 0.3s; }
+.upload-zone:hover .upload-icon-svg { color: var(--accent-violet); transform: translateY(-2px); }
+.up-title { font-size: 12.5px; font-weight: 500; color: var(--text-secondary); }
+.up-sub { font-size: 10px; color: var(--text-muted); letter-spacing: 0.05em; }
+.upload-preview {
+  width: 100%; max-height: 100px; object-fit: cover;
+  border-radius: var(--radius-sm); position: relative; z-index: 1;
+}
+.upload-info { z-index: 1; }
+.up-filename { font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.upload-hover-mask {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(7,7,13,0.72);
+  border-radius: var(--radius-lg);
+  font-size: 11.5px; color: var(--text-secondary);
+  opacity: 0; transition: opacity 0.2s;
+  backdrop-filter: blur(4px);
+}
+.upload-zone.filled:hover .upload-hover-mask { opacity: 1; }
 
-/* 內層：自然高度堆疊，撐開讓 sidebar 產生捲軸 */
-.sidebar-inner {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 12px;
+/* ── Scanpath Tip ── */
+.scanpath-tip {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 10px 11px; border-radius: var(--radius-md);
+  background: rgba(167,139,250,0.055);
+  border: 1px solid rgba(167,139,250,0.14);
+  color: var(--accent-violet);
+}
+.tip-title { font-size: 11px; font-weight: 500; color: var(--text-accent); margin-bottom: 2px; }
+.tip-body { font-size: 10.5px; color: var(--text-secondary); }
+.tip-count {
+  display: inline-block; margin-top: 5px;
+  font-size: 10px; font-family: var(--font-mono);
+  padding: 1px 8px; border-radius: 10px;
+  background: rgba(167,139,250,0.15); color: var(--text-accent);
 }
 
-/* 上傳 */
-.upload-zone {
-  flex-shrink: 0;
-  border: 1.5px dashed #2a2a4a; border-radius: 10px;
-  padding: 16px; text-align: center; cursor: pointer;
-  transition: all .15s; background: #12121e;
-  min-height: 100px; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 4px;
-}
-.upload-zone:hover, .upload-zone.over { border-color: #3b4fd8; background: #1a1a30; }
-.upload-icon { font-size: 28px; }
-.upload-text { font-size: 13px; color: #8080a0; }
-.upload-hint { font-size: 11px; color: #4a4a6a; }
-.upload-thumb { width: 100%; max-height: 120px; object-fit: contain; border-radius: 6px; }
-.upload-filename { font-size: 12px; color: #a0a0c0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* 資訊框 */
-.info-box { flex-shrink: 0; border-radius: 8px; padding: 10px 12px; border: 1px solid; }
-.info-box.purple { background: #1a1030; border-color: #4a2a7a; }
-.info-title { font-size: 12px; font-weight: 700; color: #b090e0; margin-bottom: 4px; }
-.info-body { font-size: 12px; color: #9080b0; line-height: 1.5; }
-.info-body strong { color: #c0a0f0; }
-
-/* 執行按鈕 */
+/* ── Run Button ── */
 .btn-run {
-  flex-shrink: 0;
-  width: 100%; padding: 12px; border-radius: 10px;
-  background: linear-gradient(135deg, #2563eb, #7c3aed);
-  border: none; color: #fff; font-size: 15px; font-weight: 700;
-  cursor: pointer; transition: opacity .15s;
+  position: relative; overflow: hidden;
+  width: 100%; padding: 11px 16px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #4c3fb0 0%, #7c3aed 60%, #9d72ff 100%);
+  border: 1px solid rgba(167,139,250,0.25);
+  color: rgba(255,255,255,0.92);
+  font-size: 12.5px; font-weight: 500; letter-spacing: 0.06em;
   display: flex; align-items: center; justify-content: center; gap: 8px;
+  transition: all 0.25s ease;
 }
-.btn-run:hover:not(:disabled) { opacity: .9; }
-.btn-run:disabled { opacity: .4; cursor: not-allowed; }
-.spinner {
-  width: 16px; height: 16px;
-  border: 2px solid rgba(255,255,255,.3);
+.btn-run::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+  transform: translateX(-100%);
+  transition: transform 0.7s ease;
+}
+.btn-run:hover:not(:disabled)::before { transform: translateX(100%); }
+.btn-run:hover:not(:disabled) {
+  box-shadow: 0 6px 28px rgba(124,58,237,0.45);
+  transform: translateY(-1px);
+}
+.btn-run:disabled { opacity: 0.3; cursor: not-allowed; background: rgba(255,255,255,0.04); }
+.run-spinner {
+  width: 13px; height: 13px;
+  border: 1.5px solid rgba(255,255,255,0.25);
   border-top-color: #fff;
   border-radius: 50%;
-  animation: spin .7s linear infinite;
+  animation: spin 0.75s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* 工作區 */
+/* ── Workspace ── */
 .workspace {
-  min-height: 0;          /* ★ grid 子元素 */
-  overflow-y: auto;
+  min-height: 0; overflow-y: auto;
   display: flex; flex-direction: column;
-  padding: 16px;
+  padding: 18px 20px;
   position: relative;
-  background: #0a0a12;
 }
-.workspace::-webkit-scrollbar { width: 4px; }
-.workspace::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 2px; }
 
-.view-tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-shrink: 0; }
-.view-tabs button {
-  font-size: 13px; padding: 6px 16px; border-radius: 8px;
-  background: #1a1a28; border: 1px solid #2a2a3a; color: #8080a0; cursor: pointer;
+.tab-bar {
+  display: flex; gap: 1px; margin-bottom: 14px; flex-shrink: 0;
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
+  padding: 3px; width: fit-content;
+  border: 1px solid var(--border-faint);
 }
-.view-tabs button.active {
-  background: #1e1e3a; border-color: #3b4fd8; color: #a0b0ff; font-weight: 600;
+.tab-bar button {
+  font-size: 11.5px; padding: 4px 14px;
+  border-radius: 5px; border: none;
+  background: transparent;
+  color: var(--text-muted);
+  transition: all 0.2s ease; letter-spacing: 0.03em;
 }
-.view-tabs button:disabled { opacity: .4; cursor: not-allowed; }
+.tab-bar button.active { background: var(--bg-elevated); color: var(--text-primary); font-weight: 500; }
+.tab-bar button:disabled { opacity: 0.25; cursor: not-allowed; }
 
+/* Empty state */
 .empty-state {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-  color: #2a2a4a;
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px;
 }
-.empty-icon { font-size: 48px; }
-.empty-state p { font-size: 14px; }
+.empty-eye { color: var(--text-muted); opacity: 0.35; animation: float 5s ease-in-out infinite; }
+@keyframes float { 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(-10px); } }
+.empty-title {
+  font-family: var(--font-display);
+  font-size: 22px; font-weight: 300; letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.empty-body { font-size: 11px; color: var(--text-muted); letter-spacing: 0.05em; opacity: 0.7; }
 
-/* 載入遮罩 */
-.loading-overlay {
+/* Loading veil */
+.loading-veil {
   position: absolute; inset: 0;
-  background: rgba(10,10,18,.75);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px;
-  backdrop-filter: blur(2px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: var(--bg-inset-deep);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
-.loading-spinner {
-  width: 40px; height: 40px;
-  border: 3px solid rgba(255,255,255,.15);
-  border-top-color: #3b4fd8;
-  border-radius: 50%;
-  animation: spin .8s linear infinite;
+.loading-orb {
+  width: 48px; height: 48px; border-radius: 50%;
+  border: 1px solid var(--border-soft);
+  border-top-color: var(--accent-violet);
+  box-shadow: 0 0 20px rgba(124,58,237,0.2);
+  animation: spin 1.1s linear infinite;
 }
-.loading-overlay p { color: #8080c0; font-size: 14px; }
+.loading-label {
+  font-family: var(--font-display);
+  font-size: 22px; font-weight: 300; letter-spacing: 0.12em;
+  color: var(--text-secondary);
+}
+.loading-sub { font-size: 11px; color: var(--text-muted); }
+
+/* Transitions */
+.tip-enter-active { transition: all 0.3s ease; }
+.tip-leave-active { transition: all 0.2s ease; }
+.tip-enter-from, .tip-leave-to { opacity: 0; transform: translateY(-5px); }
+.fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+
+/* icon-swap transition */
+.icon-swap-enter-active, .icon-swap-leave-active { transition: all 0.2s ease; }
+.icon-swap-enter-from { opacity: 0; transform: rotate(-30deg) scale(0.8); }
+.icon-swap-leave-to   { opacity: 0; transform: rotate(30deg) scale(0.8); }
 </style>

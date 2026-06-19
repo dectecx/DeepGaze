@@ -13,48 +13,51 @@ const emit = defineEmits<{ clear: [] }>()
 const listEl = ref<HTMLElement | null>(null)
 const autoScroll = ref(true)
 
-watch(
-  () => props.logs.length,
-  async () => {
-    if (!autoScroll.value) return
-    await nextTick()
-    listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: 'smooth' })
-  }
-)
-
+watch(() => props.logs.length, async () => {
+  if (!autoScroll.value) return
+  await nextTick()
+  listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: 'smooth' })
+})
 function onScroll() {
   if (!listEl.value) return
   const { scrollTop, scrollHeight, clientHeight } = listEl.value
   autoScroll.value = scrollHeight - scrollTop - clientHeight < 40
-}
-
-const LEVEL_COLOR: Record<string, string> = {
-  info:  '#7dd3fc',
-  warn:  '#fbbf24',
-  error: '#f87171',
 }
 </script>
 
 <template>
   <div class="log-card">
     <div class="log-header">
-      <span class="section-title">執行 Log</span>
+      <div class="log-header-left">
+        <div class="log-indicator" :class="{ active: logs.length > 0 }"></div>
+        <span class="log-title">LOG</span>
+        <span class="log-count">{{ logs.length }}</span>
+      </div>
       <div class="log-controls">
-        <label class="auto-scroll-label">
+        <label class="autoscroll-toggle" title="自動捲動">
           <input type="checkbox" v-model="autoScroll" />
-          自動捲動
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
         </label>
-        <button class="btn-clear-log" @click="emit('clear')">清除</button>
+        <button class="btn-clear" @click="emit('clear')" title="清除 Log">
+          <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+            <path d="M2 2l7 7M9 2L2 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+        </button>
       </div>
     </div>
 
     <div ref="listEl" class="log-list" @scroll="onScroll">
-      <p v-if="logs.length === 0" class="log-empty">等待執行...</p>
-      <div v-for="(log, i) in logs" :key="i" class="log-row">
+      <p v-if="logs.length === 0" class="log-empty">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" style="opacity:0.3">
+          <rect x="3" y="5" width="14" height="2" rx="1" fill="currentColor"/>
+          <rect x="3" y="9" width="10" height="2" rx="1" fill="currentColor"/>
+          <rect x="3" y="13" width="7" height="2" rx="1" fill="currentColor"/>
+        </svg>
+        等待執行...
+      </p>
+      <div v-for="(log, i) in logs" :key="i" class="log-row" :class="log.level">
         <span class="log-time">{{ log.time }}</span>
-        <span class="log-text" :style="{ color: LEVEL_COLOR[log.level] ?? '#c0c0d8' }">
-          {{ log.text }}
-        </span>
+        <span class="log-text">{{ log.text }}</span>
       </div>
     </div>
   </div>
@@ -62,54 +65,104 @@ const LEVEL_COLOR: Record<string, string> = {
 
 <style scoped>
 .log-card {
-  background: #0d0d14;
-  border-radius: 12px;
+  background: var(--bg-panel);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-faint);
+  display: flex; flex-direction: column;
   overflow: hidden;
-  border: 1px solid #2a2a3a;
-  display: flex;
-  flex-direction: column;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-card);
 }
+
 .log-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  background: #151520;
-  border-bottom: 1px solid #2a2a3a;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-faint);
 }
-.section-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: #6060a0;
-  text-transform: uppercase;
-  letter-spacing: .06em;
+.log-header-left { display: flex; align-items: center; gap: 7px; }
+.log-indicator {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--text-muted);
+  transition: all 0.4s;
 }
-.log-controls { display: flex; gap: 10px; align-items: center; }
-.auto-scroll-label {
-  font-size: 11px; color: #6060a0; cursor: pointer;
-  display: flex; align-items: center; gap: 4px;
+.log-indicator.active {
+  background: var(--accent-teal);
+  box-shadow: 0 0 6px rgba(94,234,212,0.6);
+  animation: pulse-log 3s ease-in-out infinite;
 }
-.btn-clear-log {
-  font-size: 11px; padding: 2px 8px; border-radius: 4px;
-  background: #2a2a3a; border: 1px solid #3a3a5a; color: #808090; cursor: pointer;
+@keyframes pulse-log {
+  0%,100% { box-shadow: 0 0 4px rgba(94,234,212,0.4); }
+  50%      { box-shadow: 0 0 10px rgba(94,234,212,0.8); }
 }
-.btn-clear-log:hover { background: #333350; color: #c0c0d0; }
+.log-title {
+  font-family: var(--font-mono);
+  font-size: 9.5px; font-weight: 500; letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+.log-count {
+  font-family: var(--font-mono);
+  font-size: 9px; padding: 1px 5px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 8px; color: var(--text-muted);
+}
 
+.log-controls { display: flex; align-items: center; gap: 8px; }
+
+/* 自動捲動 Toggle */
+.autoscroll-toggle { cursor: pointer; display: flex; align-items: center; }
+.autoscroll-toggle input { display: none; }
+.toggle-track {
+  width: 26px; height: 13px; border-radius: 7px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--border-faint);
+  display: flex; align-items: center; padding: 1px;
+  transition: all 0.25s ease;
+}
+.autoscroll-toggle input:checked + .toggle-track {
+  background: rgba(167,139,250,0.2);
+  border-color: rgba(167,139,250,0.3);
+}
+.toggle-thumb {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--text-muted);
+  transition: all 0.25s ease;
+}
+.autoscroll-toggle input:checked + .toggle-track .toggle-thumb {
+  transform: translateX(13px);
+  background: var(--accent-violet);
+}
+
+.btn-clear {
+  display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 5px;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--border-faint);
+  color: var(--text-muted); cursor: pointer; transition: all 0.2s;
+}
+.btn-clear:hover { background: rgba(251,113,133,0.1); border-color: rgba(251,113,133,0.2); color: var(--accent-rose); }
+
+/* Log 列表 */
 .log-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px 4px;
-  font-family: 'Cascadia Code', 'Consolas', monospace;
-  font-size: 12px;
-  min-height: 140px;
-  max-height: 260px;
+  overflow-y: auto; padding: 6px 4px;
+  font-family: var(--font-mono); font-size: 10.5px;
+  min-height: 120px; max-height: 220px; line-height: 1.5;
 }
-.log-list::-webkit-scrollbar { width: 4px; }
-.log-list::-webkit-scrollbar-thumb { background: #3a3a5a; border-radius: 2px; }
+.log-empty {
+  color: var(--text-muted); text-align: center;
+  padding: 18px 10px; font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 0.06em;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.log-row {
+  display: flex; gap: 8px; padding: 2px 10px;
+  border-radius: 3px; transition: background 0.15s;
+}
+.log-row:hover { background: var(--bg-surface); }
+.log-time { color: var(--text-muted); flex-shrink: 0; user-select: none; font-size: 9.5px; opacity: 0.6; }
+.log-text { white-space: pre-wrap; word-break: break-all; }
 
-.log-empty { color: #3a3a5a; text-align: center; padding: 20px; font-size: 12px; }
-.log-row { display: flex; gap: 8px; padding: 1.5px 10px; }
-.log-row:hover { background: rgba(255,255,255,0.03); }
-.log-time { color: #3a3a5a; flex-shrink: 0; user-select: none; }
-.log-text { color: #7dd3fc; white-space: pre-wrap; word-break: break-all; }
+.log-row.info  .log-text { color: rgba(147, 197, 253, 0.9); }
+.log-row.warn  .log-text { color: rgba(252, 211, 77,  0.9); }
+.log-row.error .log-text { color: rgba(252, 165, 165, 0.9); }
 </style>

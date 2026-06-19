@@ -73,37 +73,48 @@ function draw() {
     const pts = props.fixations
     if (pts.length === 0) return
 
-    // 畫連線
-    ctx.beginPath()
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'
-    ctx.lineWidth = 2
-    const p0 = imageToCanvas(pts[0].x, pts[0].y)
-    ctx.moveTo(p0.x, p0.y)
-    for (let i = 1; i < pts.length; i++) {
-      const p = imageToCanvas(pts[i].x, pts[i].y)
-      ctx.lineTo(p.x, p.y)
+    // 連線（漸層）
+    if (pts.length > 1) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = imageToCanvas(pts[i].x, pts[i].y)
+        const b = imageToCanvas(pts[i + 1].x, pts[i + 1].y)
+        const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y)
+        const t = i / (pts.length - 1)
+        grad.addColorStop(0, `rgba(167,139,250,${0.4 + t * 0.4})`)
+        grad.addColorStop(1, `rgba(167,139,250,${0.4 + (i+1) / (pts.length - 1) * 0.4})`)
+        ctx.beginPath()
+        ctx.strokeStyle = grad
+        ctx.lineWidth = 1.5
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+        ctx.stroke()
+      }
     }
-    ctx.stroke()
 
-    // 畫節點
+    // 節點
     pts.forEach((pt, i) => {
       const { x, y } = imageToCanvas(pt.x, pt.y)
       const isLast = i === pts.length - 1
+      const r = isLast ? 10 : 7
 
-      // 外圓
-      ctx.beginPath()
-      ctx.arc(x, y, isLast ? 12 : 8, 0, Math.PI * 2)
-      ctx.fillStyle = isLast ? 'rgba(255,220,0,0.9)' : 'rgba(255,255,255,0.7)'
+      // 外光暈
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2)
+      glow.addColorStop(0, isLast ? 'rgba(212,151,58,0.35)' : 'rgba(167,139,250,0.25)')
+      glow.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, Math.PI * 2)
+      ctx.fillStyle = glow; ctx.fill()
+
+      // 主圓
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2)
+      ctx.fillStyle = isLast ? 'rgba(212,151,58,0.9)' : 'rgba(255,255,255,0.75)'
       ctx.fill()
-      ctx.strokeStyle = isLast ? '#FF8C00' : '#333'
-      ctx.lineWidth = 2
-      ctx.stroke()
+      ctx.strokeStyle = isLast ? 'rgba(212,151,58,1)' : 'rgba(167,139,250,0.8)'
+      ctx.lineWidth = 1.5; ctx.stroke()
 
       // 序號
-      ctx.fillStyle = isLast ? '#333' : '#222'
-      ctx.font = `bold ${isLast ? 11 : 9}px sans-serif`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
+      ctx.fillStyle = isLast ? '#1a1a0a' : '#1a1a2e'
+      ctx.font = `600 ${isLast ? 10 : 8}px 'DM Sans', system-ui`
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
       ctx.fillText(String(i + 1), x, y)
     })
   }
@@ -239,55 +250,46 @@ onUnmounted(() => resizeObserver.disconnect())
 
 <style scoped>
 .canvas-container {
-  position: relative;
-  width: 100%;
-  background: #111;
-  border-radius: 8px;
+  position: relative; width: 100%;
+  background: rgba(0,0,0,0.4);
+  border-radius: var(--radius-md);
   overflow: hidden;
+  border: 1px solid var(--border-faint);
+  box-shadow: 0 8px 40px rgba(0,0,0,0.4);
 }
-canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-}
+canvas { display: block; width: 100%; height: auto; }
 .canvas-hint {
-  position: absolute;
-  bottom: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(0,0,0,0.65);
-  color: #ccc;
-  font-size: 11px;
-  padding: 4px 10px;
-  border-radius: 20px;
-  pointer-events: none;
-  white-space: nowrap;
+  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+  background: rgba(7,7,13,0.8);
+  backdrop-filter: blur(8px);
+  color: var(--text-muted);
+  font-size: 10.5px; font-family: var(--font-body);
+  padding: 5px 14px; border-radius: 20px;
+  pointer-events: none; white-space: nowrap;
+  border: 1px solid var(--border-faint);
+  letter-spacing: 0.04em;
 }
 .fixation-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 6px 8px;
-  background: rgba(0,0,0,0.5);
+  display: flex; flex-wrap: wrap; gap: 4px;
+  padding: 7px 10px;
+  background: rgba(0,0,0,0.55);
+  border-top: 1px solid var(--border-faint);
   align-items: center;
+  backdrop-filter: blur(8px);
 }
 .fixation-tag {
-  font-size: 10px;
-  background: rgba(255,255,255,0.15);
-  color: #eee;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-family: monospace;
+  font-size: 9.5px; font-family: var(--font-mono);
+  background: rgba(167,139,250,0.08);
+  color: var(--text-accent);
+  padding: 2px 7px; border-radius: 4px;
+  border: 1px solid rgba(167,139,250,0.12);
 }
 .btn-clear {
-  font-size: 10px;
-  background: rgba(220,60,60,0.7);
-  color: #fff;
-  border: none;
-  padding: 2px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-  margin-left: auto;
+  font-size: 10px; font-family: var(--font-body);
+  background: rgba(251,113,133,0.08); border: 1px solid rgba(251,113,133,0.15);
+  color: var(--accent-rose); padding: 2px 9px;
+  border-radius: 4px; cursor: pointer; margin-left: auto;
+  transition: all 0.2s;
 }
-.btn-clear:hover { background: rgba(220,60,60,1); }
+.btn-clear:hover { background: rgba(251,113,133,0.15); }
 </style>
