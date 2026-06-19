@@ -69,21 +69,20 @@ manager = ConnectionManager()
 
 
 class WSLogStream:
-    """將 print 輸出轉發至所有 WebSocket 客戶端"""
-    def __init__(self, level: str = "info"):
+    """將 print 輸出轉發至所有 WebSocket 客戶端（執行緒安全）"""
+    def __init__(self, level: str = "info", loop: Optional[asyncio.AbstractEventLoop] = None):
         self.level = level
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._loop = loop
 
     def write(self, text: str):
         text = text.rstrip()
         if not text:
             return
-        try:
-            loop = asyncio.get_event_loop()
-            if loop.is_running():
-                loop.create_task(manager.broadcast({"type": "log", "level": self.level, "text": text}))
-        except Exception:
-            pass
+        if self._loop and self._loop.is_running():
+            asyncio.run_coroutine_threadsafe(
+                manager.broadcast({"type": "log", "level": self.level, "text": text}),
+                self._loop,
+            )
 
     def flush(self):
         pass
@@ -196,42 +195,17 @@ async def upload_image(file: UploadFile = File(...)):
     }
 
 
-@app.post("/api/infer")
-async def infer(payload: dict):
-    """
-    執行 DeepGaze 推論
-    payload 格式：
-    {
-        "file_id": "uuid",
-        "model": "IIE" | "I" | "III" | "MSDB",
-        "device": "cpu" | "cuda",
-        "resize": null | int,
-        "pixel_per_dva": 35.0,
-        "fixations": [{"x": int, "y": int}, ...]   // III 專用
-    }
-    """
+def _run_inference(image_path: str, model_name: str, device: str,
+                   resize: Optional[int], pixel_per_dva: float,
+                   fixations: list, log_stream: "WSLogStream") -> dict:
+    """在 thread pool 中執行的同步推論函式，prints 會即時廣播至 WebSocket"""
     import torch
+    import deepgaze_pytorch
 
-    file_id = payload.get("file_id")
-    model_name = payload.get("model", "IIE")
-    device = payload.get("device", "cpu")
-    resize = payload.get("resize")
-    pixel_per_dva = float(payload.get("pixel_per_dva", 35.0))
-    fixations = payload.get("fixations", [])
-
-    # 找到上傳的圖片
-    matches = list(UPLOAD_DIR.glob(f"{file_id}.*"))
-    if not matches:
-        return JSONResponse(status_code=404, content={"error": "找不到圖片，請重新上傳"})
-
-    # 重導 stdout 到 WebSocket
     orig_stdout = sys.stdout
-    sys.stdout = WSLogStream("info")
-
+    sys.stdout = log_stream
     try:
-        import deepgaze_pytorch
-
-        image = _load_image(str(matches[0]))
+        image = _load_image(image_path)
         h0, w0 = image.shape[:2]
         print(f"[圖片] 原始大小：{w0}×{h0}")
 
@@ -277,29 +251,64 @@ async def infer(payload: dict):
                 model.eval()
                 log_density = model(img_t, cb_t, pixel_per_dva=pixel_per_dva, dataset=None).squeeze().cpu().numpy()
 
+            else:
+                raise ValueError(f"未知模型：{model_name}")
+
         print("[完成] 推論完成，產生顯著圖中...")
         result_b64 = _density_to_png_b64(image, log_density)
 
-        # 同時回傳原圖 base64（可能已縮放）
         buf = io.BytesIO()
         Image.fromarray(image).save(buf, format="PNG")
         orig_b64 = base64.b64encode(buf.getvalue()).decode()
 
         print("[完成] 已完成，結果回傳至前端")
-
-        return {
-            "original": f"data:image/png;base64,{orig_b64}",
-            "saliency": f"data:image/png;base64,{result_b64}",
-            "width": w,
-            "height": h,
-        }
-
-    except Exception as e:
-        print(f"[錯誤] {e}")
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        return {"original": f"data:image/png;base64,{orig_b64}",
+                "saliency": f"data:image/png;base64,{result_b64}",
+                "width": w, "height": h}
 
     finally:
         sys.stdout = orig_stdout
+
+
+@app.post("/api/infer")
+async def infer(payload: dict):
+    """
+    執行 DeepGaze 推論
+    payload 格式：
+    {
+        "file_id": "uuid",
+        "model": "IIE" | "I" | "III" | "MSDB",
+        "device": "cpu" | "cuda",
+        "resize": null | int,
+        "pixel_per_dva": 35.0,
+        "fixations": [{"x": int, "y": int}, ...]   // III 專用
+    }
+    """
+    file_id = payload.get("file_id")
+    model_name = payload.get("model", "IIE")
+    device = payload.get("device", "cpu")
+    resize = payload.get("resize")
+    pixel_per_dva = float(payload.get("pixel_per_dva", 35.0))
+    fixations = payload.get("fixations", [])
+
+    matches = list(UPLOAD_DIR.glob(f"{file_id}.*"))
+    if not matches:
+        return JSONResponse(status_code=404, content={"error": "找不到圖片，請重新上傳"})
+
+    # 取得目前 event loop，讓 WSLogStream 可用 run_coroutine_threadsafe 廣播
+    loop = asyncio.get_event_loop()
+    log_stream = WSLogStream("info", loop=loop)
+
+    try:
+        # 在 thread pool 執行阻塞推論，event loop 保持可用以即時廣播 log
+        result = await asyncio.to_thread(
+            _run_inference,
+            str(matches[0]), model_name, device, resize, pixel_per_dva, fixations, log_stream,
+        )
+        return result
+    except Exception as e:
+        await manager.broadcast({"type": "log", "level": "error", "text": f"[錯誤] {e}"})
+        return JSONResponse(status_code=500, content={"error": str(e)})
 
 
 @app.websocket("/ws/log")
