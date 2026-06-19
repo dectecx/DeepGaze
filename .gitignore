@@ -6,4 +6,7 @@ venv/
 *.pth
 centerbias_mit1003.npy
 sample_images/
+app/uploads/
+app/frontend/node_modules/
+app/frontend/dist/
 
