@@ -5,5 +5,5 @@ __pycache__/
 venv/
 *.pth
 centerbias_mit1003.npy
-sample_images/*_saliency.png
+sample_images/
 
