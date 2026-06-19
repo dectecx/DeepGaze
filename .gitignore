@@ -1,0 +1,9 @@
+*.pyc
+__pycache__/
+*.egg-info/
+.venv/
+venv/
+*.pth
+centerbias_mit1003.npy
+sample_images/*_saliency.png
+
