@@ -8,7 +8,7 @@ import type { ModelConfig as ModelConfigType } from './components/ModelConfig.vu
 import LogViewer from './components/LogViewer.vue'
 import { useLogSocket } from './composables/useLogSocket'
 
-const API = 'http://localhost:8000'
+const API = ''
 
 const { logs, connected, addLog, clearLogs } = useLogSocket('ws://localhost:8000/ws/log')
 
