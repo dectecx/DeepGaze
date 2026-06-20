@@ -72,3 +72,49 @@ UPLOAD_DIR = Path("app/uploads")
 
 - Use absolute imports: `from app.backend.services.xxx import yyy`
 - Do not use relative imports (`from ..services import yyy`)
+
+## Input Validation & Path Safety
+
+- Constrain client-supplied identifiers (e.g. `file_id`) to a strict format at the schema level before any filesystem use. Reuse one annotated type for single and list fields.
+
+```python
+# ✓ Correct: UUID-constrained, reusable
+FileId = Annotated[str, StringConstraints(pattern=_UUID_PATTERN)]
+file_id: FileId = Field(..., description="...")
+file_ids: list[FileId] = Field(..., min_length=1)
+```
+
+- Never interpolate raw client strings into `glob()` or path joins. After resolving a path, confirm it stays inside the allowed directory:
+
+```python
+upload_dir = settings.upload_dir.resolve()
+resolved = match.resolve()
+if resolved.parent == upload_dir and resolved.is_file():
+    return resolved
+```
+
+## Logging Rules
+
+- Log via `logging.getLogger("dg.<area>")` (e.g. `dg.inference`, `dg.cache`, `dg.cleanup`). Do not `print()` or reassign `sys.stdout`.
+- Frontend log streaming is handled by `WebSocketLogHandler` in `core/logging_config.py`; application code only calls `logger.info/warning/error`.
+- Run inference in `asyncio.to_thread()` so the event loop can broadcast logs concurrently.
+
+## Async Rules
+
+- Inside coroutines use `asyncio.get_running_loop()`; `get_event_loop()` is deprecated.
+- Keep references to background tasks (warm-up, cleanup loop) and `cancel()` + `await` them on shutdown.
+
+## Error Response Rules
+
+- Raise `HTTPException(status_code, detail=...)` for HTTP errors; a global handler renders them as `{"error": detail}`. Do not return ad-hoc `JSONResponse` error shapes.
+- Declare expected error codes via `responses=` on the route for OpenAPI, and re-`raise` `HTTPException` inside broad `except` blocks.
+
+## Upload Handling Rules
+
+- Reject early using `file.size`, then enforce the byte cap while stream-reading.
+- Validate image content before writing to disk; check storage capacity before persisting.
+
+## Testing Rules
+
+- Backend tests live in `app/backend/tests/`; run with `pytest`.
+- Keep `services/` pure-Python so they are testable without a GPU or model weights; share helpers via fixtures in `conftest.py` (not cross-module imports).

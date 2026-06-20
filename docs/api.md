@@ -92,6 +92,7 @@ Upload an image and return a `file_id` for subsequent inference.
 **Error responses**
 | Status code | Description |
 |-------------|-------------|
+| 400 | Invalid or unsupported image file (content fails to decode) |
 | 413 | Single file exceeds `upload_max_file_mb` (default 20 MB) |
 | 507 | Storage full; cannot make room within `upload_max_total_mb` (default 100 MB) |
 
@@ -165,7 +166,7 @@ Run DeepGaze inference and return a saliency map.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `file_id` | string | required | ID returned by the `upload` endpoint |
+| `file_id` | string (UUID) | required | ID returned by the `upload` endpoint; must be a valid UUID |
 | `model` | `"I" \| "IIE" \| "III" \| "MSDB"` | `"IIE"` | DeepGaze version |
 | `device` | `"cpu" \| "cuda"` | `"cpu"` | Inference device |
 | `resize` | int \| null | `null` | Max pixels on the long edge; null means no resize |
@@ -191,6 +192,7 @@ Run DeepGaze inference and return a saliency map.
 | Status code | Description |
 |-------------|-------------|
 | 404 | file_id not found for the corresponding image |
+| 422 | Invalid request body (e.g. `file_id` is not a valid UUID) |
 | 500 | Inference failed (model load error, etc.) |
 
 ---
@@ -219,7 +221,7 @@ Progress is broadcast via WebSocket (`batch_progress` messages) and inference lo
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `file_ids` | string[] | required | IDs returned by the `upload` endpoint (max 20 by default) |
+| `file_ids` | string[] (UUID) | required | IDs returned by the `upload` endpoint; each must be a valid UUID (max 20 by default) |
 | `model` | `"I" \| "IIE" \| "III" \| "MSDB"` | `"IIE"` | DeepGaze version |
 | `device` | `"cpu" \| "cuda"` | `"cpu"` | Inference device |
 | `resize` | int \| null | `null` | Max pixels on the long edge; null means no resize |
@@ -256,6 +258,8 @@ Progress is broadcast via WebSocket (`batch_progress` messages) and inference lo
 | Status code | Description |
 |-------------|-------------|
 | 400 | Too many file_ids (exceeds `batch_max_files`, default 20) |
+| 422 | Invalid request body (e.g. a `file_id` is not a valid UUID, or empty list) |
+| 507 | Upload storage already exceeds `upload_max_total_mb`; run cleanup before batch inference |
 | 500 | Batch inference failed (model load error, etc.) |
 
 Individual image failures are returned in `results` with `"status": "error"`; the request still returns 200 if the batch runner completes.

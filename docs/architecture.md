@@ -19,7 +19,8 @@ flowchart TD
         MAIN[main.py\nEntry point < 30 lines]
         subgraph coreGroup [core/]
             CFG[config.py\npydantic-settings]
-            LIFE[lifespan.py\nModel warm-up]
+            LIFE[lifespan.py\nModel warm-up + cleanup loop]
+            LOGC[logging_config.py\nWebSocket log handler]
         end
         subgraph apiGroup [api/routes/]
             RH[health.py]
@@ -30,6 +31,7 @@ flowchart TD
             IU[inference_utils.py\nShared inference utilities]
             MC[model_cache.py\nLRU cache]
             IS[image_service.py\nImage processing]
+            UCL[upload_cleanup.py\nTTL / size-cap cleanup]
         end
         subgraph wsGroup [websocket/]
             WM[manager.py\nConnection pool]
@@ -57,6 +59,11 @@ flowchart TD
     CFG --> IS
     CFG --> RInf
     LIFE --> MC
+    LIFE --> UCL
+    LIFE --> LOGC
+    UCL --> RI
+    UCL --> RInf
+    LOGC -->|broadcast logs| WM
     SCH --> RH
     SCH --> RI
     SCH --> RInf
@@ -89,19 +96,21 @@ DeepGaze/
 │   │   ├── api/
 │   │   │   ├── deps.py        Dependency injection
 │   │   │   └── routes/
-│   │   │       ├── health.py  GET /api/health, GET /api/system
-│   │   │       ├── images.py  POST /api/upload
-│   │   │       └── inference.py POST /api/infer
+│   │   │       ├── health.py  GET /api/health, /api/system, /api/models
+│   │   │       ├── images.py  POST /api/upload, GET /api/uploads/status, POST /api/uploads/cleanup
+│   │   │       └── inference.py POST /api/infer, /api/infer/batch
 │   │   ├── schemas/
-│   │   │   ├── requests.py    InferRequest (Pydantic v2)
-│   │   │   └── responses.py   UploadResponse, InferResponse
+│   │   │   ├── requests.py    InferRequest / BatchInferRequest (Pydantic v2; file_id validated as UUID)
+│   │   │   └── responses.py   UploadResponse, InferResponse, ErrorResponse, ...
 │   │   ├── services/
 │   │   │   ├── inference_utils.py  Shared inference logic (load/centerbias/run_model)
 │   │   │   ├── model_cache.py      LRU model cache
-│   │   │   └── image_service.py    Image storage and processing
-│   │   └── websocket/
-│   │       ├── manager.py     ConnectionManager singleton
-│   │       └── log_stream.py  /ws/log WebSocket route
+│   │   │   ├── image_service.py    Image storage and processing
+│   │   │   └── upload_cleanup.py   Upload TTL / size-cap cleanup
+│   │   ├── websocket/
+│   │   │   ├── manager.py     ConnectionManager singleton
+│   │   │   └── log_stream.py  /ws/log WebSocket route
+│   │   └── tests/            pytest suite (backend only)
 │   └── frontend/
 │       └── src/
 │           ├── api/
@@ -111,7 +120,10 @@ DeepGaze/
 │           └── components/
 │               ├── ImageCanvas.vue
 │               ├── ModelConfig.vue
-│               └── LogViewer.vue
+│               ├── LogViewer.vue
+│               ├── InferenceHistory.vue
+│               ├── BatchResultsGrid.vue
+│               └── UploadStoragePanel.vue
 └── docs/                      Technical documentation (this directory)
 ```
 

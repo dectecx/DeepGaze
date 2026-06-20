@@ -34,6 +34,8 @@ const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.ho
 const WS_URL = 'ws://localhost:8000/ws/log'
 ```
 
+Reconnect with exponential backoff (capped); reset the delay after a successful connection.
+
 ## Component Rules
 
 - Use `<script setup lang="ts">` syntax
@@ -46,6 +48,19 @@ const WS_URL = 'ws://localhost:8000/ws/log'
 - Define all API response types in `src/api/deepgaze.ts`
 - Shared types between components: export from component files or move to `src/types/`
 - Do not use `any`; use `unknown` and narrow
+- For browser APIs missing from the DOM types (e.g. `document.startViewTransition`), declare a local interface instead of casting to `any`
+
+## Error Handling Rules
+
+Surface backend errors through the shared `getErrorMessage` helper in `src/api/deepgaze.ts` (it understands the unified `{ error }` body). Do not parse error responses ad hoc in components.
+
+## Resource Bound Rules
+
+Cap unbounded client-side growth and clean up on unmount:
+
+- Log buffers: drop the oldest entries past a fixed maximum
+- Image / element caches: use an LRU with a max size; clear them in `onUnmounted`
+- Prefer locale-agnostic formatting (`toLocaleTimeString(undefined, ...)`) over hardcoded locales
 
 ## Composable Rules
 

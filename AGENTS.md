@@ -135,6 +135,16 @@ And record it in the "Modified Upstream Files" section of [UPSTREAM.md](UPSTREAM
 - Excluded by `.gitignore`; not version-controlled
 - Use a volume for persistence in Docker deployments
 
+### Input Validation
+
+- Client-supplied identifiers (e.g. `file_id`) are constrained to UUID at the schema level; resolved upload paths are confirmed to stay inside `settings.upload_dir`
+- HTTP errors are raised as `HTTPException` and returned in the unified `{"error": ...}` shape
+
+### Testing
+
+- Backend tests live in `app/backend/tests/` and run with `pytest`; they cover pure-Python services and schema validation without a GPU
+- Frontend tests are managed separately under `app/frontend`
+
 ---
 
 ## Documentation Index
