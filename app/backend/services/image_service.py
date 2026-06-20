@@ -27,10 +27,32 @@ from app.backend.services.inference_utils import (
 )
 
 
-def save_upload(content: bytes, original_filename: str) -> tuple[str, Path]:
-    """Save uploaded file; return (file_id, dest_path)"""
+# Allowed stored extensions, keyed by the format PIL detects from the bytes.
+# Decouples the on-disk name from the (untrusted) original filename.
+_FORMAT_TO_EXT = {
+    "JPEG": ".jpg",
+    "PNG": ".png",
+    "WEBP": ".webp",
+    "BMP": ".bmp",
+    "GIF": ".gif",
+    "TIFF": ".tiff",
+}
+
+
+def _detect_extension(content: bytes) -> str:
+    """Pick a safe extension from the image's real format (header only)."""
+    try:
+        with Image.open(io.BytesIO(content)) as img:
+            return _FORMAT_TO_EXT.get(img.format or "", ".png")
+    except Exception:
+        return ".png"
+
+
+def save_upload(content: bytes) -> tuple[str, Path]:
+    """Save uploaded file under a UUID name with an extension derived from the
+    actual image format (not the client-supplied filename); return (file_id, dest)."""
     file_id = str(uuid.uuid4())
-    ext = Path(original_filename).suffix.lower() or ".png"
+    ext = _detect_extension(content)
     dest = settings.upload_dir / f"{file_id}{ext}"
     dest.write_bytes(content)
     return file_id, dest

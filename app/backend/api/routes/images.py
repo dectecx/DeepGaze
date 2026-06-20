@@ -128,7 +128,7 @@ async def upload_image(file: UploadFile = File(...)) -> UploadResponse:
             ),
         )
 
-    file_id, dest = await asyncio.to_thread(save_upload, content, file.filename or "upload.png")
+    file_id, dest = await asyncio.to_thread(save_upload, content)
     h, w = image.shape[:2]
 
     return UploadResponse(
