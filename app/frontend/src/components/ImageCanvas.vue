@@ -29,6 +29,12 @@ const scale = ref(1)
 const dragging = ref<number | null>(null)  // index of fixation being dragged
 const dragOffset = ref({ x: 0, y: 0 })
 
+// 圖片快取：避免每次 draw() 都重新 new Image() → clearRect 後非同步載入造成閃爍
+const imgCache = new Map<string, HTMLImageElement>()
+
+// rAF 節流：拖曳時最多 60fps emit，避免高頻重繪
+let dragRafId: number | null = null
+
 // ── 座標轉換 ──────────────────────────────────────────────
 function canvasToImage(cx: number, cy: number): Fixation {
   const rect = canvasEl.value!.getBoundingClientRect()
@@ -54,69 +60,79 @@ function computeScale() {
 }
 
 // ── 繪製 ──────────────────────────────────────────────────
+function renderFrame(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, img: HTMLImageElement) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+
+  if (props.modelName !== 'III') return
+  const pts = props.fixations
+  if (pts.length === 0) return
+
+  // 連線（漸層）
+  if (pts.length > 1) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = imageToCanvas(pts[i].x, pts[i].y)
+      const b = imageToCanvas(pts[i + 1].x, pts[i + 1].y)
+      const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y)
+      const t = i / (pts.length - 1)
+      grad.addColorStop(0, `rgba(167,139,250,${0.4 + t * 0.4})`)
+      grad.addColorStop(1, `rgba(167,139,250,${0.4 + (i+1) / (pts.length - 1) * 0.4})`)
+      ctx.beginPath()
+      ctx.strokeStyle = grad
+      ctx.lineWidth = 1.5
+      ctx.moveTo(a.x, a.y)
+      ctx.lineTo(b.x, b.y)
+      ctx.stroke()
+    }
+  }
+
+  // 節點
+  pts.forEach((pt, i) => {
+    const { x, y } = imageToCanvas(pt.x, pt.y)
+    const isLast = i === pts.length - 1
+    const r = isLast ? 10 : 7
+
+    // 外光暈
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2)
+    glow.addColorStop(0, isLast ? 'rgba(212,151,58,0.35)' : 'rgba(167,139,250,0.25)')
+    glow.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, Math.PI * 2)
+    ctx.fillStyle = glow; ctx.fill()
+
+    // 主圓
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fillStyle = isLast ? 'rgba(212,151,58,0.9)' : 'rgba(255,255,255,0.75)'
+    ctx.fill()
+    ctx.strokeStyle = isLast ? 'rgba(212,151,58,1)' : 'rgba(167,139,250,0.8)'
+    ctx.lineWidth = 1.5; ctx.stroke()
+
+    // 序號
+    ctx.fillStyle = isLast ? '#1a1a0a' : '#1a1a2e'
+    ctx.font = `600 ${isLast ? 10 : 8}px 'DM Sans', system-ui`
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.fillText(String(i + 1), x, y)
+  })
+}
+
 function draw() {
   const canvas = canvasEl.value
   if (!canvas) return
   const ctx = canvas.getContext('2d')!
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
-
-  // 畫底圖（顯著圖或原圖）
   const src = props.saliencySrc || props.imageSrc
   if (!src) return
 
+  // 若快取中已有圖片，直接同步繪製（clearRect + drawImage 同一幀完成，不閃爍）
+  const cached = imgCache.get(src)
+  if (cached) {
+    renderFrame(ctx, canvas, cached)
+    return
+  }
+
+  // 首次載入：等圖片載入後才清除並繪製
   const img = new Image()
   img.onload = () => {
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-
-    // 只有 III 模型才畫眼動點
-    if (props.modelName !== 'III') return
-    const pts = props.fixations
-    if (pts.length === 0) return
-
-    // 連線（漸層）
-    if (pts.length > 1) {
-      for (let i = 0; i < pts.length - 1; i++) {
-        const a = imageToCanvas(pts[i].x, pts[i].y)
-        const b = imageToCanvas(pts[i + 1].x, pts[i + 1].y)
-        const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y)
-        const t = i / (pts.length - 1)
-        grad.addColorStop(0, `rgba(167,139,250,${0.4 + t * 0.4})`)
-        grad.addColorStop(1, `rgba(167,139,250,${0.4 + (i+1) / (pts.length - 1) * 0.4})`)
-        ctx.beginPath()
-        ctx.strokeStyle = grad
-        ctx.lineWidth = 1.5
-        ctx.moveTo(a.x, a.y)
-        ctx.lineTo(b.x, b.y)
-        ctx.stroke()
-      }
-    }
-
-    // 節點
-    pts.forEach((pt, i) => {
-      const { x, y } = imageToCanvas(pt.x, pt.y)
-      const isLast = i === pts.length - 1
-      const r = isLast ? 10 : 7
-
-      // 外光暈
-      const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2)
-      glow.addColorStop(0, isLast ? 'rgba(212,151,58,0.35)' : 'rgba(167,139,250,0.25)')
-      glow.addColorStop(1, 'rgba(0,0,0,0)')
-      ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, Math.PI * 2)
-      ctx.fillStyle = glow; ctx.fill()
-
-      // 主圓
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2)
-      ctx.fillStyle = isLast ? 'rgba(212,151,58,0.9)' : 'rgba(255,255,255,0.75)'
-      ctx.fill()
-      ctx.strokeStyle = isLast ? 'rgba(212,151,58,1)' : 'rgba(167,139,250,0.8)'
-      ctx.lineWidth = 1.5; ctx.stroke()
-
-      // 序號
-      ctx.fillStyle = isLast ? '#1a1a0a' : '#1a1a2e'
-      ctx.font = `600 ${isLast ? 10 : 8}px 'DM Sans', system-ui`
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-      ctx.fillText(String(i + 1), x, y)
-    })
+    imgCache.set(src, img)
+    renderFrame(ctx, canvas, img)
   }
   img.src = src
 }
@@ -162,16 +178,22 @@ function onMouseDown(e: MouseEvent) {
 
 function onMouseMove(e: MouseEvent) {
   if (dragging.value === null || props.modelName !== 'III') return
-  const { x, y } = canvasToImage(e.clientX, e.clientY)
-  const updated = [...props.fixations]
-  updated[dragging.value] = {
-    x: Math.round(Math.max(0, Math.min(props.width, x + dragOffset.value.x))),
-    y: Math.round(Math.max(0, Math.min(props.height, y + dragOffset.value.y))),
-  }
-  emit('update:fixations', updated)
+  if (dragRafId !== null) return  // 等待下一幀，丟棄中間多餘的事件
+  dragRafId = requestAnimationFrame(() => {
+    dragRafId = null
+    if (dragging.value === null) return
+    const { x, y } = canvasToImage(e.clientX, e.clientY)
+    const updated = [...props.fixations]
+    updated[dragging.value] = {
+      x: Math.round(Math.max(0, Math.min(props.width, x + dragOffset.value.x))),
+      y: Math.round(Math.max(0, Math.min(props.height, y + dragOffset.value.y))),
+    }
+    emit('update:fixations', updated)
+  })
 }
 
 function onMouseUp() {
+  if (dragRafId !== null) { cancelAnimationFrame(dragRafId); dragRafId = null }
   dragging.value = null
 }
 
@@ -196,17 +218,25 @@ function onTouchStart(e: TouchEvent) {
 function onTouchMove(e: TouchEvent) {
   if (dragging.value === null) return
   e.preventDefault()
+  if (dragRafId !== null) return
   const t = e.touches[0]
-  const { x, y } = canvasToImage(t.clientX, t.clientY)
-  const updated = [...props.fixations]
-  updated[dragging.value] = {
-    x: Math.round(Math.max(0, Math.min(props.width, x + dragOffset.value.x))),
-    y: Math.round(Math.max(0, Math.min(props.height, y + dragOffset.value.y))),
-  }
-  emit('update:fixations', updated)
+  dragRafId = requestAnimationFrame(() => {
+    dragRafId = null
+    if (dragging.value === null) return
+    const { x, y } = canvasToImage(t.clientX, t.clientY)
+    const updated = [...props.fixations]
+    updated[dragging.value] = {
+      x: Math.round(Math.max(0, Math.min(props.width, x + dragOffset.value.x))),
+      y: Math.round(Math.max(0, Math.min(props.height, y + dragOffset.value.y))),
+    }
+    emit('update:fixations', updated)
+  })
 }
 
-function onTouchEnd() { dragging.value = null }
+function onTouchEnd() {
+  if (dragRafId !== null) { cancelAnimationFrame(dragRafId); dragRafId = null }
+  dragging.value = null
+}
 
 // ── 生命週期 ──────────────────────────────────────────────
 const resizeObserver = new ResizeObserver(() => { computeScale(); draw() })
