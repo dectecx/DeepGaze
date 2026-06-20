@@ -1,0 +1,335 @@
+<script setup lang="ts">
+import { ref, watch, nextTick, computed } from 'vue'
+import { useResizablePanel } from '../composables/useResizablePanel'
+import InferenceHistory from './InferenceHistory.vue'
+import type { InferHistoryItem } from './InferenceHistory.vue'
+
+export interface LogEntry {
+  time: string
+  level: 'info' | 'error' | 'warn'
+  text: string
+}
+
+export type DockTab = 'log' | 'history'
+
+const props = defineProps<{
+  logs: LogEntry[]
+  history: InferHistoryItem[]
+  activeHistoryId: string | null
+}>()
+
+const emit = defineEmits<{
+  clearLogs: []
+  selectHistory: [id: string]
+  clearHistory: []
+}>()
+
+const TAB_KEY = 'dg-dock-tab'
+
+function loadTab(): DockTab {
+  try {
+    const saved = localStorage.getItem(TAB_KEY)
+    if (saved === 'history' || saved === 'log') return saved
+  } catch { /* localStorage unavailable */ }
+  return 'log'
+}
+
+const activeTab = ref<DockTab>(loadTab())
+
+const { collapsed, height, startDrag, toggle } = useResizablePanel({
+  storageKey: 'dg-dock',
+  defaultHeight: 200,
+  minHeight: 90,
+  maxHeightRatio: 0.7,
+})
+
+const listEl = ref<HTMLElement | null>(null)
+const autoScroll = ref(true)
+
+const contentHeight = computed(() => (collapsed.value ? 0 : Math.max(0, height.value - 36)))
+
+watch(() => props.logs.length, async () => {
+  if (!autoScroll.value || collapsed.value || activeTab.value !== 'log') return
+  await nextTick()
+  listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: 'smooth' })
+})
+
+function onLogScroll() {
+  if (!listEl.value) return
+  const { scrollTop, scrollHeight, clientHeight } = listEl.value
+  autoScroll.value = scrollHeight - scrollTop - clientHeight < 40
+}
+
+function setTab(tab: DockTab) {
+  activeTab.value = tab
+  try { localStorage.setItem(TAB_KEY, tab) } catch { /* ignore */ }
+  if (collapsed.value) toggle()
+}
+
+function onTabClick(tab: DockTab, e: MouseEvent) {
+  e.stopPropagation()
+  setTab(tab)
+}
+
+function focusTab(tab: DockTab) {
+  setTab(tab)
+}
+
+defineExpose({ focusTab })
+</script>
+
+<template>
+  <div class="bottom-dock" :class="{ collapsed }" :style="collapsed ? undefined : { height: `${height}px` }">
+    <div v-if="!collapsed" class="resize-handle" @mousedown="startDrag" title="Drag to resize"></div>
+
+    <div class="dock-header">
+      <button
+        type="button"
+        class="dock-collapse"
+        :title="collapsed ? 'Expand panel' : 'Collapse panel'"
+        @click="toggle"
+      >
+        <svg class="dock-chevron" :class="{ collapsed }" width="11" height="11" viewBox="0 0 11 11" fill="none">
+          <path d="M2.5 4l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+
+      <div class="dock-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          class="dock-tab"
+          :class="{ active: activeTab === 'log' }"
+          :aria-selected="activeTab === 'log'"
+          @click="onTabClick('log', $event)"
+        >
+          <span class="dock-tab-label">Log</span>
+          <span class="dock-tab-count">{{ logs.length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="dock-tab"
+          :class="{ active: activeTab === 'history' }"
+          :aria-selected="activeTab === 'history'"
+          @click="onTabClick('history', $event)"
+        >
+          <span class="dock-tab-label">History</span>
+          <span v-if="history.length" class="dock-tab-count">{{ history.length }}</span>
+        </button>
+      </div>
+
+      <div class="dock-controls">
+        <template v-if="activeTab === 'log'">
+          <label class="autoscroll-toggle" title="Auto-scroll to latest log" @click.stop>
+            <span class="autoscroll-label">Auto-scroll</span>
+            <input type="checkbox" v-model="autoScroll" />
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          </label>
+          <button class="btn-icon-dock" type="button" title="Clear log" @click.stop="emit('clearLogs')">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+              <path d="M2 2l7 7M9 2L2 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </template>
+        <template v-else>
+          <button
+            v-if="history.length"
+            class="btn-text-dock"
+            type="button"
+            title="Clear session history"
+            @click.stop="emit('clearHistory')"
+          >
+            Clear
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <div v-show="!collapsed" class="dock-body">
+      <div v-show="activeTab === 'log'" ref="listEl" class="log-list" role="tabpanel" @scroll="onLogScroll">
+        <p v-if="logs.length === 0" class="panel-empty">
+          Waiting to run...
+        </p>
+        <div v-for="(log, i) in logs" :key="i" class="log-row" :class="log.level">
+          <span class="log-time">{{ log.time }}</span>
+          <span class="log-text">{{ log.text }}</span>
+        </div>
+      </div>
+
+      <InferenceHistory
+        v-show="activeTab === 'history'"
+        role="tabpanel"
+        :items="history"
+        :active-id="activeHistoryId"
+        :content-height="contentHeight"
+        @select="emit('selectHistory', $event)"
+      />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.bottom-dock {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border-faint);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  max-height: 70vh;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: 0 -4px 16px rgba(0,0,0,0.18);
+}
+.bottom-dock.collapsed { height: auto; }
+
+.resize-handle {
+  position: absolute; top: 0; left: 0; right: 0; height: 6px;
+  cursor: ns-resize; z-index: 5;
+}
+.resize-handle::after {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: transparent; transition: background 0.2s;
+}
+.resize-handle:hover::after { background: var(--accent-violet); }
+
+.dock-header {
+  flex-shrink: 0;
+  display: flex; align-items: stretch;
+  min-height: 32px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-faint);
+  user-select: none;
+}
+.bottom-dock.collapsed .dock-header { border-bottom: none; }
+
+.dock-collapse {
+  display: flex; align-items: center; justify-content: center;
+  width: 32px; flex-shrink: 0;
+  background: transparent; border: none;
+  color: var(--text-muted); cursor: pointer;
+  border-right: 1px solid var(--border-faint);
+  transition: background 0.2s, color 0.2s;
+}
+.dock-collapse:hover { background: var(--bg-elevated); color: var(--text-secondary); }
+.dock-chevron { transition: transform 0.2s ease; }
+.dock-chevron.collapsed { transform: rotate(-90deg); }
+
+.dock-tabs {
+  display: flex; align-items: stretch; flex: 1; min-width: 0;
+}
+.dock-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 14px;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border-faint);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10px; font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: color 0.2s, background 0.2s;
+  position: relative;
+}
+.dock-tab:hover { color: var(--text-secondary); background: var(--bg-elevated); }
+.dock-tab.active {
+  color: var(--text-primary);
+  background: var(--bg-panel);
+}
+.dock-tab.active::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: var(--accent-violet);
+}
+.dock-tab-count {
+  font-size: 9px; padding: 1px 5px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 8px; color: var(--text-muted);
+}
+.dock-tab.active .dock-tab-count { color: var(--text-secondary); }
+
+.dock-controls {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 10px; margin-left: auto; flex-shrink: 0;
+}
+
+.autoscroll-toggle { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.autoscroll-label {
+  font-size: 9.5px; letter-spacing: 0.04em;
+  color: var(--text-muted); user-select: none;
+}
+.autoscroll-toggle:hover .autoscroll-label { color: var(--text-secondary); }
+.autoscroll-toggle input { display: none; }
+.toggle-track {
+  width: 26px; height: 13px; border-radius: 7px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--border-faint);
+  display: flex; align-items: center; padding: 1px;
+  transition: all 0.25s ease;
+}
+.autoscroll-toggle input:checked + .toggle-track {
+  background: rgba(167,139,250,0.2);
+  border-color: rgba(167,139,250,0.3);
+}
+.toggle-thumb {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--text-muted);
+  transition: all 0.25s ease;
+}
+.autoscroll-toggle input:checked + .toggle-track .toggle-thumb {
+  transform: translateX(13px);
+  background: var(--accent-violet);
+}
+
+.btn-icon-dock {
+  display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 5px;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--border-faint);
+  color: var(--text-muted); cursor: pointer; transition: all 0.2s;
+}
+.btn-icon-dock:hover { background: rgba(251,113,133,0.1); border-color: rgba(251,113,133,0.2); color: var(--accent-rose); }
+
+.btn-text-dock {
+  font-size: 10px; padding: 3px 10px; border-radius: var(--radius-sm);
+  background: transparent; border: 1px solid var(--border-faint);
+  color: var(--text-muted); cursor: pointer; transition: all 0.2s;
+  font-family: var(--font-body);
+}
+.btn-text-dock:hover { color: var(--text-secondary); border-color: var(--border-soft); }
+
+.dock-body {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.dock-body :deep(.history-dock) {
+  flex: 1; min-height: 0;
+}
+
+.log-list {
+  flex: 1; min-height: 0;
+  overflow-y: auto; padding: 6px 8px;
+  font-family: var(--font-mono); font-size: 10.5px;
+  line-height: 1.5;
+}
+.panel-empty {
+  color: var(--text-muted); text-align: center;
+  padding: 18px 10px; font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 0.06em;
+}
+.log-row {
+  display: flex; gap: 8px; padding: 2px 10px;
+  border-radius: 3px; transition: background 0.15s;
+}
+.log-row:hover { background: var(--bg-surface); }
+.log-time { color: var(--text-muted); flex-shrink: 0; user-select: none; font-size: 9.5px; opacity: 0.6; }
+.log-text { white-space: pre-wrap; word-break: break-all; }
+.log-row.info  .log-text { color: var(--log-info); }
+.log-row.warn  .log-text { color: var(--log-warn); }
+.log-row.error .log-text { color: var(--log-error); }
+:global(html.light) .log-row.info .log-text { font-weight: 500; }
+:global(html.light) .log-time { opacity: 0.85; }
+</style>

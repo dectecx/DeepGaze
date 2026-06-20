@@ -58,16 +58,31 @@ async def _run_guarded(fn):
 
 
 def _make_progress_cb(loop: asyncio.AbstractEventLoop):
-    def progress_cb(current: int, total: int, file_id: str, status: str, error: str | None) -> None:
+    def progress_cb(
+        current: int,
+        total: int,
+        file_id: str,
+        status: str,
+        error: str | None,
+        result: dict | None = None,
+    ) -> None:
+        payload: dict = {
+            "type": "batch_progress",
+            "current": current,
+            "total": total,
+            "file_id": file_id,
+            "status": status,
+            "error": error,
+        }
+        if result is not None and status == "done":
+            payload["saliency"] = result.get("saliency")
+            payload["original"] = result.get("original")
+            payload["width"] = result.get("width")
+            payload["height"] = result.get("height")
+            if result.get("saliency_raw"):
+                payload["saliency_raw"] = result["saliency_raw"]
         asyncio.run_coroutine_threadsafe(
-            manager.broadcast({
-                "type": "batch_progress",
-                "current": current,
-                "total": total,
-                "file_id": file_id,
-                "status": status,
-                "error": error,
-            }),
+            manager.broadcast(payload),
             loop,
         )
 

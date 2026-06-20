@@ -7,11 +7,10 @@ import type { ModelConfig as ModelConfigType } from './components/ModelConfig.vu
 import BatchResultsGrid from './components/BatchResultsGrid.vue'
 import type { BatchResultItem } from './components/BatchResultsGrid.vue'
 import UploadStoragePanel from './components/UploadStoragePanel.vue'
-import InferenceHistory from './components/InferenceHistory.vue'
 import type { InferHistoryItem } from './components/InferenceHistory.vue'
-import LogViewer from './components/LogViewer.vue'
+import BottomDock from './components/BottomDock.vue'
 import { useLogSocket } from './composables/useLogSocket'
-import { getSystemInfo, getUploadsStatus, uploadImage, runInference, runBatchInference, getErrorMessage, type UploadsStatus } from './api/deepgaze'
+import { getSystemInfo, getUploadsStatus, uploadImage, runInference, runBatchInference, getErrorMessage, type UploadsStatus, type BatchInferResultItem } from './api/deepgaze'
 
 // Minimal View Transitions API surface (not in older TS DOM lib versions)
 interface ViewTransition {
@@ -24,6 +23,7 @@ type DocumentWithViewTransition = Document & {
 
 const uploadLimits = ref<UploadsStatus | null>(null)
 const storagePanel = ref<InstanceType<typeof UploadStoragePanel> | null>(null)
+const bottomDock = ref<InstanceType<typeof BottomDock> | null>(null)
 
 const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/log`
 const { logs, connected, addLog, clearLogs, onBatchProgress } = useLogSocket(WS_URL)
@@ -166,6 +166,7 @@ interface UploadedImage {
 const batchMode = ref(false)
 const batchUploads = ref<UploadedImage[]>([])
 const batchResults = ref<BatchResultItem[]>([])
+const batchHistoryPushed = ref(new Set<string>())
 
 const HISTORY_MAX = 30
 const history = ref<InferHistoryItem[]>([])
@@ -188,6 +189,23 @@ const batchProgressLabel = computed(() => {
   const done = batchResults.value.filter(r => r.status === 'ok' || r.status === 'error').length
   if (!loading.value || !batchMode.value) return ''
   return `${done} / ${batchResults.value.length}${running ? ' · processing' : ''}`
+})
+
+const showBatchHistoryHint = computed(() => {
+  if (!batchMode.value || loading.value) return false
+  const results = batchResults.value
+  if (!results.length) return false
+  return results.every(r => r.status === 'ok' || r.status === 'error')
+})
+
+const batchInfoTooltip = computed(() => {
+  const limits = uploadLimits.value
+  const maxFiles = limits?.batch_max_files ?? 20
+  const maxMb = limits?.max_file_mb ?? '—'
+  return [
+    'Batch: select multiple files (Ctrl/Shift+click) or drag several images at once.',
+    `Up to ${maxFiles} images per batch · max ${maxMb} MB/file`,
+  ].join('\n')
 })
 
 function resetSingleState() {
@@ -254,11 +272,51 @@ function applyBatchProgress(fileId: string, status: BatchResultItem['status'], e
   }
 }
 
+function applyBatchResultItem(item: BatchInferResultItem) {
+  const idx = batchResults.value.findIndex(r => r.file_id === item.file_id)
+  if (idx < 0) return
+  const prev = batchResults.value[idx]
+  batchResults.value[idx] = {
+    ...prev,
+    status: item.status === 'ok' ? 'ok' : 'error',
+    error: item.error,
+    saliency: item.saliency ?? prev.saliency,
+  }
+  if (item.status !== 'ok' || !item.saliency || !item.original) return
+  if (batchHistoryPushed.value.has(item.file_id)) return
+  batchHistoryPushed.value.add(item.file_id)
+  const upload = batchUploads.value.find(u => u.file_id === item.file_id)
+  pushHistory({
+    filename: upload?.filename ?? item.file_id,
+    model: config.value.model,
+    thumbnail: item.saliency,
+    original: item.original,
+    saliency: item.saliency,
+    saliencyRaw: item.saliency_raw ?? '',
+    width: item.width ?? upload?.width ?? 0,
+    height: item.height ?? upload?.height ?? 0,
+    nativeWidth: upload?.width ?? item.width ?? 0,
+    nativeHeight: upload?.height ?? item.height ?? 0,
+    fixations: [],
+  })
+}
+
 onBatchProgress((p) => {
   if (!batchMode.value) return
   if (p.status === 'running') applyBatchProgress(p.file_id, 'running')
-  else if (p.status === 'done') applyBatchProgress(p.file_id, 'ok')
-  else if (p.status === 'error') applyBatchProgress(p.file_id, 'error', p.error)
+  else if (p.status === 'done') {
+    applyBatchResultItem({
+      file_id: p.file_id,
+      status: 'ok',
+      saliency: p.saliency,
+      original: p.original,
+      saliency_raw: p.saliency_raw,
+      width: p.width,
+      height: p.height,
+    })
+  } else if (p.status === 'error') {
+    applyBatchResultItem({ file_id: p.file_id, status: 'error', error: p.error })
+  }
 })
 
 function validateFilesBeforeUpload(files: File[]): string | null {
@@ -406,6 +464,7 @@ async function runInfer() {
 async function runBatchInfer() {
   if (!batchUploads.value.length) return
   loading.value = true
+  batchHistoryPushed.value = new Set()
   batchResults.value = batchResults.value.map(r => ({ ...r, status: 'pending' as const, error: undefined, saliency: undefined }))
   addLog(`[Batch] Starting analysis on ${batchUploads.value.length} images · DeepGaze${config.value.model}`)
   try {
@@ -419,39 +478,18 @@ async function runBatchInfer() {
       include_raw_saliency: config.value.include_raw_saliency,
       fixations: [],
     })
-    for (const item of data.results) {
-      const idx = batchResults.value.findIndex(r => r.file_id === item.file_id)
-      if (idx < 0) continue
-      const prev = batchResults.value[idx]
-      batchResults.value[idx] = {
-        ...prev,
-        status: item.status === 'ok' ? 'ok' : 'error',
-        error: item.error,
-        saliency: item.saliency,
-      }
-      if (item.status === 'ok' && item.saliency && item.original) {
-        const upload = batchUploads.value.find(u => u.file_id === item.file_id)
-        pushHistory({
-          filename: upload?.filename ?? item.file_id,
-          model: config.value.model,
-          thumbnail: item.saliency,
-          original: item.original,
-          saliency: item.saliency,
-          saliencyRaw: item.saliency_raw ?? '',
-          width: item.width ?? upload?.width ?? 0,
-          height: item.height ?? upload?.height ?? 0,
-          nativeWidth: upload?.width ?? item.width ?? 0,
-          nativeHeight: upload?.height ?? item.height ?? 0,
-          fixations: [],
-        })
-      }
-    }
+    for (const item of data.results) applyBatchResultItem(item)
     addLog(`[Batch Done] ${data.completed}/${data.total} succeeded`)
+    if (data.completed > 0) bottomDock.value?.focusTab('history')
   } catch (e: unknown) {
     addLog(`[Error] ${getErrorMessage(e)}`, 'error')
   } finally {
     loading.value = false
   }
+}
+
+function focusHistoryDock() {
+  bottomDock.value?.focusTab('history')
 }
 
 function downloadSaliency() {
@@ -506,15 +544,30 @@ function downloadSaliency() {
         <div class="sidebar-inner">
 
           <!-- Upload -->
-          <div class="upload-zone" :class="{ over: isDraggingOver, filled: !!imageSrc || batchMode }"
-            role="button" tabindex="0"
-            :aria-label="imageSrc || batchMode ? 'Replace image, choose files' : 'Upload image, choose files'"
-            @dragover.prevent="isDraggingOver = true"
-            @dragleave="isDraggingOver = false"
-            @drop.prevent="onDrop"
-            @click="triggerFilePicker"
-            @keydown.enter.prevent="triggerFilePicker"
-            @keydown.space.prevent="triggerFilePicker">
+          <div class="upload-zone-wrap">
+            <span v-if="!imageSrc && !batchMode" class="batch-info-wrap">
+              <button
+                type="button"
+                class="batch-info-btn"
+                aria-label="Batch upload info"
+                @click.stop
+              >
+                <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+                  <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.1"/>
+                  <path d="M6.5 5.5v3.5M6.5 4v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                </svg>
+              </button>
+              <span role="tooltip" class="batch-info-tooltip">{{ batchInfoTooltip }}</span>
+            </span>
+            <div class="upload-zone" :class="{ over: isDraggingOver, filled: !!imageSrc || batchMode }"
+              role="button" tabindex="0"
+              :aria-label="imageSrc || batchMode ? 'Replace image, choose files' : 'Upload image, choose files'"
+              @dragover.prevent="isDraggingOver = true"
+              @dragleave="isDraggingOver = false"
+              @drop.prevent="onDrop"
+              @click="triggerFilePicker"
+              @keydown.enter.prevent="triggerFilePicker"
+              @keydown.space.prevent="triggerFilePicker">
             <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFileInput" />
             <template v-if="!imageSrc && !batchMode">
               <svg class="upload-icon-svg" width="28" height="28" viewBox="0 0 28 28" fill="none">
@@ -523,8 +576,8 @@ function downloadSaliency() {
                 <path d="M3 19.5l6-5 4.5 4.5 3.5-3.5 7 4.5" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
                 <path d="M18 3l0 6M15.5 5.5L18 3l2.5 2.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-              <p class="up-title">Upload Image</p>
-              <p class="up-sub">Drag & drop or click · single or multiple · JPG PNG WEBP</p>
+              <p class="up-title">Upload Image(s)</p>
+              <p class="up-sub">Drag & drop or click · Ctrl/Shift+click for batch · JPG PNG WEBP</p>
             </template>
             <template v-else-if="batchMode">
               <svg class="upload-icon-svg" width="28" height="28" viewBox="0 0 28 28" fill="none">
@@ -543,6 +596,7 @@ function downloadSaliency() {
               </div>
               <div class="upload-hover-mask">Replace image</div>
             </template>
+            </div>
           </div>
 
           <!-- Model config -->
@@ -585,26 +639,35 @@ function downloadSaliency() {
             </template>
           </button>
 
-          <InferenceHistory
-            :items="history"
-            :active-id="activeHistoryId"
-            @select="selectHistory"
-            @clear="clearHistory"
-          />
-
           <UploadStoragePanel ref="storagePanel" :on-log="(t, l) => addLog(t, l)" @refreshed="uploadLimits = $event" />
         </div>
       </aside>
 
       <section class="workspace">
         <div class="workspace-scroll">
-        <div v-if="batchMode" class="batch-header">
-          <div>
-            <p class="batch-title">Batch Results</p>
-            <p class="batch-sub">{{ batchUploads.length }} images · DeepGaze{{ config.model }}</p>
+        <template v-if="batchMode">
+          <div class="batch-header">
+            <div>
+              <p class="batch-title">Batch Results</p>
+              <p class="batch-sub">{{ batchUploads.length }} images · DeepGaze{{ config.model }}</p>
+            </div>
+            <p v-if="batchProgressLabel" class="batch-progress">{{ batchProgressLabel }}</p>
           </div>
-          <p v-if="batchProgressLabel" class="batch-progress">{{ batchProgressLabel }}</p>
-        </div>
+
+          <transition name="tip">
+            <div v-if="showBatchHistoryHint" class="batch-history-hint">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="flex-shrink:0;margin-top:1px">
+                <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.1"/>
+                <path d="M6.5 5.5v3.5M6.5 4v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+              </svg>
+              <p class="batch-history-hint-text">
+                Batch complete — click any thumbnail in the
+                <button type="button" class="batch-history-link" @click="focusHistoryDock">History</button>
+                panel below to view full-size results (newest on the left).
+              </p>
+            </div>
+          </transition>
+        </template>
 
         <div v-else-if="imageSrc" class="tab-row">
           <div class="tab-bar">
@@ -638,9 +701,11 @@ function downloadSaliency() {
               <circle cx="38.5" cy="33.5" r="1.5" fill="currentColor" opacity="0.8"/>
             </svg>
           </div>
-          <p class="empty-title">Upload an image to start analysis</p>
-          <p class="empty-body">Drag one or more images to the left panel</p>
-          <p v-if="history.length" class="empty-body history-hint">Or select a result from History</p>
+          <p class="empty-title">Upload image(s) to start analysis</p>
+          <p class="empty-body">Drag to the left panel, or select multiple with Ctrl/Shift+click</p>
+          <p v-if="history.length" class="empty-body history-hint">
+            Or pick a result from the <button type="button" class="empty-history-link" @click="focusHistoryDock">History</button> panel below
+          </p>
         </div>
 
         <BatchResultsGrid
@@ -661,17 +726,25 @@ function downloadSaliency() {
         </div>
 
         <transition name="fade">
-          <div v-if="loading" class="loading-veil" :class="{ 'batch-veil': batchMode }">
+          <div v-if="loading && !batchMode" class="loading-veil">
             <div class="loading-orb"></div>
-            <p class="loading-label">{{ batchMode ? 'Batch Analyzing' : 'Analyzing' }}</p>
-            <p class="loading-sub">{{ batchMode ? batchProgressLabel || 'Running batch inference, please wait' : 'Running model inference, please wait' }}</p>
+            <p class="loading-label">Analyzing</p>
+            <p class="loading-sub">Running model inference, please wait</p>
           </div>
         </transition>
       </section>
     </main>
 
     <!-- Bottom log dock (VSCode-style, collapsible & resizable) -->
-    <LogViewer :logs="logs" @clear="clearLogs" />
+    <BottomDock
+      ref="bottomDock"
+      :logs="logs"
+      :history="history"
+      :active-history-id="activeHistoryId"
+      @clear-logs="clearLogs"
+      @select-history="selectHistory"
+      @clear-history="clearHistory"
+    />
   </div>
 </template>
 
@@ -749,6 +822,50 @@ function downloadSaliency() {
 .sidebar-inner { display: flex; flex-direction: column; gap: 9px; padding: 14px 12px 28px; }
 
 /* ── Upload ── */
+.upload-zone-wrap {
+  position: relative;
+}
+.batch-info-wrap {
+  position: absolute; top: 8px; right: 8px;
+  z-index: 4;
+  display: inline-flex; align-items: center;
+}
+.batch-info-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0;
+  border: none; border-radius: 50%;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-faint);
+  color: var(--text-muted);
+  cursor: help; transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.batch-info-btn:hover,
+.batch-info-btn:focus-visible,
+.batch-info-wrap:focus-within .batch-info-btn {
+  color: var(--accent-violet);
+  border-color: rgba(167,139,250,0.28);
+  background: rgba(167,139,250,0.08);
+  outline: none;
+}
+.batch-info-tooltip {
+  position: absolute; right: 0; top: calc(100% + 6px);
+  width: max-content; max-width: 220px;
+  padding: 8px 10px; border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-card);
+  font-size: 10px; line-height: 1.45;
+  color: var(--text-secondary); text-align: left;
+  white-space: pre-line;
+  pointer-events: none; opacity: 0; visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+  z-index: 5;
+}
+.batch-info-wrap:hover .batch-info-tooltip,
+.batch-info-wrap:focus-within .batch-info-tooltip {
+  opacity: 1; visibility: visible;
+}
+
 .upload-zone {
   position: relative;
   border: 1px dashed var(--border-soft);
@@ -766,6 +883,8 @@ function downloadSaliency() {
   position: absolute; inset: 0; border-radius: var(--radius-lg);
   background: radial-gradient(ellipse at 50% -20%, rgba(167,139,250,0.08) 0%, transparent 60%);
   opacity: 0; transition: opacity 0.3s;
+  pointer-events: none;
+  z-index: 0;
 }
 .upload-zone:hover::after, .upload-zone.over::after { opacity: 1; }
 .upload-zone:focus-visible {
@@ -776,10 +895,10 @@ function downloadSaliency() {
   border-color: rgba(167,139,250,0.28);
   background: rgba(167,139,250,0.03);
 }
-.upload-icon-svg { color: var(--text-muted); transition: color 0.3s, transform 0.3s; }
+.upload-icon-svg { color: var(--text-muted); transition: color 0.3s, transform 0.3s; position: relative; z-index: 1; }
 .upload-zone:hover .upload-icon-svg { color: var(--accent-violet); transform: translateY(-2px); }
-.up-title { font-size: 12.5px; font-weight: 500; color: var(--text-secondary); }
-.up-sub { font-size: 10px; color: var(--text-muted); letter-spacing: 0.05em; }
+.up-title { font-size: 12.5px; font-weight: 500; color: var(--text-secondary); position: relative; z-index: 1; }
+.up-sub { font-size: 10px; color: var(--text-muted); letter-spacing: 0.05em; position: relative; z-index: 1; }
 .upload-preview {
   width: 100%; max-height: 160px; object-fit: contain;
   border-radius: var(--radius-sm); position: relative; z-index: 1;
@@ -878,6 +997,28 @@ function downloadSaliency() {
   font-family: var(--font-mono); font-size: 11px;
   color: var(--text-accent);
 }
+.batch-history-hint {
+  display: flex; gap: 8px; align-items: flex-start;
+  margin-bottom: 12px; padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(94,234,212,0.06);
+  border: 1px solid rgba(94,234,212,0.18);
+  color: var(--accent-teal);
+  flex-shrink: 0;
+}
+.batch-history-hint-text {
+  font-size: 11px; line-height: 1.45; color: var(--text-secondary);
+}
+.batch-history-link,
+.empty-history-link {
+  display: inline; padding: 0; margin: 0;
+  background: none; border: none;
+  color: var(--text-accent); font: inherit;
+  text-decoration: underline; text-underline-offset: 2px;
+  cursor: pointer;
+}
+.batch-history-link:hover,
+.empty-history-link:hover { color: var(--accent-violet); }
 
 .tab-row {
   display: flex; align-items: center; gap: 8px;

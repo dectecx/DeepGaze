@@ -36,6 +36,7 @@ function downloadItem(item: BatchResultItem) {
         <img :src="displaySrc(item)" :alt="item.filename" class="card-image" />
         <div v-if="item.status === 'running'" class="card-overlay">
           <span class="card-spinner"></span>
+          <span class="card-status-label">Analyzing</span>
         </div>
         <div v-else-if="item.status === 'pending'" class="card-overlay muted">
           <span class="card-status-label">Pending</span>
@@ -98,7 +99,7 @@ function downloadItem(item: BatchResultItem) {
 }
 .card-overlay {
   position: absolute; inset: 0;
-  display: flex; align-items: center; justify-content: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   background: var(--scrim);
   backdrop-filter: blur(2px);
 }

@@ -307,6 +307,8 @@ Level values: `info`, `warn`, `error`
 }
 ```
 
+When `status` is `done`, the message also includes the per-image inference result (`saliency`, `original`, `width`, `height`, and optionally `saliency_raw`) so clients can update each card as soon as that image finishes, without waiting for the HTTP response.
+
 `status` values: `running`, `done`, `error` (with `error` text when failed)
 
 ---

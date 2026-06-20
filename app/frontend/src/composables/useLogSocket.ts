@@ -1,5 +1,5 @@
 import { ref, onUnmounted } from 'vue'
-import type { LogEntry } from '../components/LogViewer.vue'
+import type { LogEntry } from '../components/BottomDock.vue'
 
 export interface BatchProgress {
   current: number
@@ -7,6 +7,11 @@ export interface BatchProgress {
   file_id: string
   status: 'running' | 'done' | 'error'
   error?: string
+  saliency?: string
+  original?: string
+  saliency_raw?: string
+  width?: number
+  height?: number
 }
 
 const MAX_LOGS = 500
@@ -60,6 +65,11 @@ export function useLogSocket(url: string) {
             file_id: msg.file_id,
             status: msg.status,
             error: msg.error,
+            saliency: msg.saliency,
+            original: msg.original,
+            saliency_raw: msg.saliency_raw,
+            width: msg.width,
+            height: msg.height,
           })
         }
       } catch { /* ignore */ }

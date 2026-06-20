@@ -20,12 +20,16 @@ export interface InferHistoryItem {
 defineProps<{
   items: InferHistoryItem[]
   activeId: string | null
+  /** Available height (px) in the dock content area; used to enable multi-row wrap. */
+  contentHeight: number
 }>()
 
 const emit = defineEmits<{
   select: [id: string]
-  clear: []
 }>()
+
+/** ~88px card + padding — second row when the dock is tall enough. */
+const WRAP_MIN_HEIGHT = 168
 
 function formatTime(ts: number) {
   return new Date(ts).toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit' })
@@ -33,16 +37,18 @@ function formatTime(ts: number) {
 </script>
 
 <template>
-  <section v-if="items.length" class="history-card">
-    <div class="history-header">
-      <span class="history-title">History</span>
-      <button class="btn-clear" type="button" title="Clear session history" @click="emit('clear')">Clear</button>
-    </div>
-    <ul class="history-list">
-      <li v-for="item in items" :key="item.id">
+  <div
+    class="history-dock"
+    :class="{ 'history-dock--wrap': contentHeight >= WRAP_MIN_HEIGHT }"
+  >
+    <p v-if="items.length === 0" class="panel-empty">
+      Results from single or batch analysis appear here — newest on the left.
+    </p>
+    <ul v-else class="history-strip">
+      <li v-for="item in items" :key="item.id" class="history-cell">
         <button
           type="button"
-          class="history-item"
+          class="history-card"
           :class="{ active: activeId === item.id }"
           @click="emit('select', item.id)"
         >
@@ -57,76 +63,86 @@ function formatTime(ts: number) {
         </button>
       </li>
     </ul>
-  </section>
+  </div>
 </template>
 
 <style scoped>
-.history-card {
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: var(--glass-border);
-  border-radius: var(--radius-lg);
-  padding: 10px 12px;
-  display: flex; flex-direction: column; gap: 8px;
-  box-shadow: var(--shadow-card);
-  max-height: 220px;
+.history-dock {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  container-type: size;
 }
-.history-header {
-  display: flex; align-items: center; justify-content: space-between;
-}
-.history-title {
-  font-size: 10px; font-weight: 500; letter-spacing: 0.1em;
-  text-transform: uppercase; color: var(--text-muted);
-}
-.btn-clear {
-  font-size: 10px; padding: 2px 8px; border-radius: 10px;
-  background: transparent; border: 1px solid var(--border-faint);
-  color: var(--text-muted); cursor: pointer; transition: all 0.2s;
-  font-family: var(--font-body);
-}
-.btn-clear:hover { color: var(--text-secondary); border-color: var(--border-soft); }
 
-.history-list {
-  list-style: none; margin: 0; padding: 0;
-  overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+.panel-empty {
+  flex: 1;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-muted); text-align: center;
+  padding: 16px 20px; font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 0.04em; line-height: 1.5;
 }
-.history-item {
-  width: 100%; display: flex; align-items: center; gap: 8px;
-  padding: 5px 6px; border-radius: var(--radius-sm);
+
+.history-strip {
+  list-style: none; margin: 0; padding: 8px 10px;
+  display: flex; flex-direction: row; flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto; overflow-y: hidden;
+  flex: 1; min-height: 0;
+  align-items: flex-start;
+}
+
+.history-dock--wrap .history-strip {
+  flex-wrap: wrap;
+  overflow: auto;
+  align-content: flex-start;
+}
+
+.history-cell {
+  flex: 0 0 auto;
+}
+
+.history-card {
+  width: 128px;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg-surface);
-  border: 1px solid transparent;
-  cursor: pointer; text-align: left; transition: all 0.2s ease;
+  border: 1px solid var(--border-faint);
+  cursor: pointer; text-align: left;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
-.history-item:hover {
+.history-card:hover {
   background: var(--bg-elevated);
-  border-color: var(--border-faint);
+  border-color: var(--border-soft);
 }
-.history-item.active {
+.history-card.active {
   background: rgba(124,58,237,0.1);
-  border-color: rgba(124,58,237,0.28);
+  border-color: rgba(124,58,237,0.35);
+  box-shadow: 0 0 0 1px rgba(124,58,237,0.12);
 }
 
 .history-thumb {
-  width: 36px; height: 36px; flex-shrink: 0;
+  width: 100%; height: 72px;
   object-fit: cover; border-radius: 4px;
   background: var(--bg-inset);
+  display: block;
 }
-.history-meta { flex: 1; min-width: 0; }
+.history-meta { min-width: 0; }
 .history-name {
-  font-size: 11px; color: var(--text-secondary);
+  font-size: 10.5px; color: var(--text-secondary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .history-sub {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
   margin-top: 2px;
 }
 .history-model {
-  font-size: 9.5px; color: var(--text-accent);
+  font-size: 9px; color: var(--text-accent);
   font-family: var(--font-mono);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .history-time {
-  font-size: 9.5px; color: var(--text-muted);
+  font-size: 9px; color: var(--text-muted);
   font-family: var(--font-mono); flex-shrink: 0;
 }
 </style>

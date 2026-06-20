@@ -116,7 +116,7 @@ def run_inference_sync(
     return result
 
 
-ProgressCallback = Callable[[int, int, str, str, Optional[str]], None]
+ProgressCallback = Callable[[int, int, str, str, Optional[str], Optional[dict]], None]
 
 
 def run_batch_inference_sync(
@@ -142,13 +142,13 @@ def run_batch_inference_sync(
         logger.info(f"[Batch {i}/{total}] Processing: {label}")
 
         if progress_cb:
-            progress_cb(i, total, file_id, "running", None)
+            progress_cb(i, total, file_id, "running", None, None)
 
         if path is None:
             err = "Image not found; please upload again"
             logger.warning(f"  [Skip] {file_id}: {err}")
             if progress_cb:
-                progress_cb(i, total, file_id, "error", err)
+                progress_cb(i, total, file_id, "error", err, None)
             results.append({"file_id": file_id, "status": "error", "error": err})
             continue
 
@@ -165,13 +165,13 @@ def run_batch_inference_sync(
                 include_raw_saliency=include_raw_saliency,
             )
             if progress_cb:
-                progress_cb(i, total, file_id, "done", None)
+                progress_cb(i, total, file_id, "done", None, item)
             results.append({"file_id": file_id, "status": "ok", **item})
         except Exception as e:
             err = str(e)
             logger.error(f"  [Skip] {label}: {err}")
             if progress_cb:
-                progress_cb(i, total, file_id, "error", err)
+                progress_cb(i, total, file_id, "error", err, None)
             results.append({"file_id": file_id, "status": "error", "error": err})
 
     ok = sum(1 for r in results if r["status"] == "ok")
