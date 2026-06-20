@@ -12,6 +12,7 @@ from scipy.special import logsumexp
 
 from app.backend.services.inference_utils import (
     _load_centerbias_template,
+    _select_fixation_history,
     density_to_png_b64,
     density_to_png_bytes,
     image_to_png_b64,
@@ -138,6 +139,35 @@ def test_density_to_raw_png_b64_returns_data_uri():
     log_density = np.zeros((4, 4), dtype=np.float64)
     uri = density_to_raw_png_b64(log_density)
     assert uri.startswith("data:image/png;base64,")
+
+
+def test_select_fixation_history_enough_fixations():
+    # DeepGaze III: included_fixations = [-1, -2, -3, -4]
+    fx = np.array([10, 20, 30, 40, 50], dtype=np.float32)
+    fy = np.array([11, 21, 31, 41, 51], dtype=np.float32)
+    hx, hy = _select_fixation_history(fx, fy, [-1, -2, -3, -4])
+    assert hx.tolist() == [50, 40, 30, 20]
+    assert hy.tolist() == [51, 41, 31, 21]
+
+
+def test_select_fixation_history_too_few_pads_nan():
+    # Only two fixations available but four required → older ones become NaN
+    fx = np.array([10, 20], dtype=np.float32)
+    fy = np.array([11, 21], dtype=np.float32)
+    hx, hy = _select_fixation_history(fx, fy, [-1, -2, -3, -4])
+    assert hx.tolist()[:2] == [20, 10]
+    assert np.isnan(hx[2]) and np.isnan(hx[3])
+    assert np.isnan(hy[2]) and np.isnan(hy[3])
+
+
+def test_select_fixation_history_single_fixation_no_index_error():
+    # Regression: a single fixation must not raise "index out of bounds"
+    fx = np.array([15], dtype=np.float32)
+    fy = np.array([25], dtype=np.float32)
+    hx, hy = _select_fixation_history(fx, fy, [-1, -2, -3, -4])
+    assert hx[0] == 15 and hy[0] == 25
+    assert np.isnan(hx[1:]).all()
+    assert np.isnan(hy[1:]).all()
 
 
 def test_image_to_tensor_shape_and_dtype():

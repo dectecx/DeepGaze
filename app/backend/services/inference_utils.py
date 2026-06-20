@@ -87,6 +87,39 @@ def cuda_available() -> bool:
     return torch.cuda.is_available()
 
 
+# ── Scanpath history (DeepGaze III) ─────────────────────────
+
+def _select_fixation_history(
+    fx: np.ndarray,
+    fy: np.ndarray,
+    included_fixations: list[int],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Pick the historical fixations DeepGaze III needs, padding missing ones with NaN.
+
+    DeepGaze III's ``included_fixations`` is a list of negative offsets
+    (e.g. ``[-1, -2, -3, -4]``). Indexing ``fx[included_fixations]`` directly
+    raises "index out of bounds" when the scanpath is shorter than required
+    (too few / no coordinates). Instead we mirror upstream's
+    ``allow_missing_fixations`` behaviour: positions older than the available
+    history are filled with NaN, which the scanpath network deactivates via
+    ``torch.isnan`` (see ``FlexibleScanpathHistoryEncoding``).
+    """
+    n = len(fx)
+    hist_x: list[float] = []
+    hist_y: list[float] = []
+    for idx in included_fixations:
+        if idx < -n:
+            hist_x.append(np.nan)
+            hist_y.append(np.nan)
+        else:
+            hist_x.append(float(fx[idx]))
+            hist_y.append(float(fy[idx]))
+    return (
+        np.array(hist_x, dtype=np.float32),
+        np.array(hist_y, dtype=np.float32),
+    )
+
+
 # ── Model dispatch ─────────────────────────────────────────
 
 def run_model(
@@ -124,8 +157,9 @@ def run_model(
                 logger.info("[Note] No fixation history provided; using image center as starting point")
                 fx = np.array([w / 2], dtype=np.float32)
                 fy = np.array([h / 2], dtype=np.float32)
-            x_hist = torch.tensor([fx[model.included_fixations]], dtype=torch.float32).to(device)
-            y_hist = torch.tensor([fy[model.included_fixations]], dtype=torch.float32).to(device)
+            hist_x, hist_y = _select_fixation_history(fx, fy, model.included_fixations)
+            x_hist = torch.tensor([hist_x], dtype=torch.float32).to(device)
+            y_hist = torch.tensor([hist_y], dtype=torch.float32).to(device)
             log_density = model(img_t, cb_t, x_hist, y_hist).squeeze().cpu().numpy()
 
         elif model_name == "MSDB":
