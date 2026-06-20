@@ -37,15 +37,15 @@ function onScroll() {
   <div class="log-dock" :class="{ collapsed }" :style="collapsed ? undefined : { height: `${height}px` }">
     <div v-if="!collapsed" class="resize-handle" @mousedown="startDrag" title="Drag to resize"></div>
 
-    <div class="log-header">
-      <button class="log-header-left" @click="toggle" :title="collapsed ? 'Expand log' : 'Collapse log'">
+    <div class="log-header" @click="toggle" :title="collapsed ? 'Expand log' : 'Collapse log'">
+      <div class="log-header-left">
         <svg class="log-chevron" :class="{ collapsed }" width="11" height="11" viewBox="0 0 11 11" fill="none">
           <path d="M2.5 4l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <div class="log-indicator" :class="{ active: logs.length > 0 }"></div>
         <span class="log-title">LOG</span>
         <span class="log-count">{{ logs.length }}</span>
-      </button>
+      </div>
       <div class="log-controls">
         <label class="autoscroll-toggle" title="Auto-scroll" @click.stop>
           <input type="checkbox" v-model="autoScroll" />
@@ -108,13 +108,11 @@ function onScroll() {
   padding: 6px 14px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-faint);
+  cursor: pointer; user-select: none;
 }
+.log-header:hover { background: var(--bg-elevated); }
 .log-dock.collapsed .log-header { border-bottom: none; }
-.log-header-left {
-  display: flex; align-items: center; gap: 7px;
-  background: none; border: none; padding: 2px 0; margin: 0;
-  color: inherit; cursor: pointer;
-}
+.log-header-left { display: flex; align-items: center; gap: 7px; }
 .log-chevron { color: var(--text-muted); transition: transform 0.2s ease; }
 .log-chevron.collapsed { transform: rotate(-90deg); }
 .log-indicator {
