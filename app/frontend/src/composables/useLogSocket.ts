@@ -9,6 +9,8 @@ export interface BatchProgress {
   error?: string
 }
 
+const MAX_LOGS = 500
+
 export function useLogSocket(url: string) {
   const logs = ref<LogEntry[]>([])
   const connected = ref(false)
@@ -22,6 +24,7 @@ export function useLogSocket(url: string) {
 
   function addLog(text: string, level: LogEntry['level'] = 'info') {
     logs.value.push({ time: now(), level, text })
+    if (logs.value.length > MAX_LOGS) logs.value.shift()
   }
 
   function onBatchProgress(handler: (p: BatchProgress) => void) {
