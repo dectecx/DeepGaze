@@ -92,6 +92,7 @@ Run DeepGaze inference and return a saliency map.
   "device": "cpu",
   "resize": 1024,
   "pixel_per_dva": 35.0,
+  "overlay_alpha": 0.5,
   "fixations": []
 }
 ```
@@ -103,6 +104,7 @@ Run DeepGaze inference and return a saliency map.
 | `device` | `"cpu" \| "cuda"` | `"cpu"` | Inference device |
 | `resize` | int \| null | `null` | Max pixels on the long edge; null means no resize |
 | `pixel_per_dva` | float | `35.0` | Pixels per degree of visual angle (required for MSDB) |
+| `overlay_alpha` | float | `0.5` | Saliency overlay opacity (0–1) |
 | `fixations` | `[{x, y}]` | `[]` | Fixation history (used by III model) |
 
 **Response**

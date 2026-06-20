@@ -50,6 +50,7 @@ async def infer(
                     pixel_per_dva=payload.pixel_per_dva,
                     fixations=fixations_raw,
                     cached_model=cached_model,
+                    overlay_alpha=payload.overlay_alpha,
                 )
             finally:
                 sys.stdout = orig_stdout

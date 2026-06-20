@@ -122,7 +122,7 @@ def run_model(
 
 # ── Visualization ────────────────────────────────────────────────
 
-def density_to_png_bytes(image: np.ndarray, log_density: np.ndarray) -> bytes:
+def density_to_png_bytes(image: np.ndarray, log_density: np.ndarray, alpha: float = 0.5) -> bytes:
     """Overlay saliency map on original image and return PNG bytes"""
     import matplotlib
     matplotlib.use("Agg")
@@ -133,7 +133,7 @@ def density_to_png_bytes(image: np.ndarray, log_density: np.ndarray) -> bytes:
 
     fig, ax = plt.subplots(figsize=(image.shape[1] / 100, image.shape[0] / 100), dpi=100)
     ax.imshow(image)
-    ax.imshow(saliency, cmap="jet", alpha=0.5, vmin=0, vmax=1)
+    ax.imshow(saliency, cmap="jet", alpha=alpha, vmin=0, vmax=1)
     ax.axis("off")
     plt.tight_layout(pad=0)
 
@@ -151,7 +151,7 @@ def image_to_png_b64(image: np.ndarray) -> str:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def density_to_png_b64(image: np.ndarray, log_density: np.ndarray) -> str:
+def density_to_png_b64(image: np.ndarray, log_density: np.ndarray, alpha: float = 0.5) -> str:
     """Saliency overlay on original image → base64 PNG data URI"""
-    raw = density_to_png_bytes(image, log_density)
+    raw = density_to_png_bytes(image, log_density, alpha=alpha)
     return "data:image/png;base64," + base64.b64encode(raw).decode()

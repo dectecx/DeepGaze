@@ -11,7 +11,7 @@ import { getSystemInfo, uploadImage, runInference } from './api/deepgaze'
 const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/log`
 const { logs, connected, addLog, clearLogs } = useLogSocket(WS_URL)
 
-const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024, pixel_per_dva: 35.0 })
+const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024, pixel_per_dva: 35.0, overlay_alpha: 0.5 })
 
 // ── Theme toggle ─────────────────────────────────────────────
 const isDark = ref(true)
@@ -138,6 +138,7 @@ async function runInfer() {
       device: config.value.device,
       resize: config.value.resize,
       pixel_per_dva: config.value.pixel_per_dva,
+      overlay_alpha: config.value.overlay_alpha,
       fixations: config.value.model === 'III' ? fixations.value : [],
     })
     saliencySrc.value = data.saliency; inferredW.value = data.width; inferredH.value = data.height

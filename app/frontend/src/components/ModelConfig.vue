@@ -6,6 +6,7 @@ export interface ModelConfig {
   device: 'cpu' | 'cuda'
   resize: number | null
   pixel_per_dva: number
+  overlay_alpha: number
 }
 
 const props = defineProps<{ modelValue: ModelConfig; hasCuda: boolean }>()
@@ -78,6 +79,20 @@ function applyDva() { set('pixel_per_dva', calculatedDva.value); showCalc.value 
         <button v-for="v in [512, 768, 1024]" :key="v"
           :class="{ active: modelValue.resize === v }" @click="set('resize', v)">{{ v }}</button>
       </div>
+    </div>
+
+    <!-- Overlay alpha -->
+    <div class="field">
+      <p class="field-label">
+        Saliency overlay opacity
+        <span class="field-hint">{{ modelValue.overlay_alpha.toFixed(2) }}</span>
+      </p>
+      <input
+        type="range" min="0" max="1" step="0.05"
+        class="alpha-slider"
+        :value="modelValue.overlay_alpha"
+        @input="set('overlay_alpha', parseFloat(($event.target as HTMLInputElement).value))"
+      />
     </div>
 
     <!-- DVA (MSDB) -->
@@ -214,6 +229,11 @@ function applyDva() { set('pixel_per_dva', calculatedDva.value); showCalc.value 
 }
 .chip-group button.faded { opacity: 0.28; cursor: not-allowed; }
 .unavail { color: var(--accent-rose); }
+
+.alpha-slider {
+  width: 100%; height: 4px; cursor: pointer;
+  accent-color: var(--accent-violet);
+}
 
 /* DVA */
 .dva-row { display: flex; gap: 7px; align-items: center; }

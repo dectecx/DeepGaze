@@ -21,6 +21,7 @@ export interface InferRequest {
   device: 'cpu' | 'cuda'
   resize: number | null
   pixel_per_dva: number
+  overlay_alpha?: number
   fixations?: FixationPoint[]
 }
 

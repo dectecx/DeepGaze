@@ -47,6 +47,7 @@ def run_inference_sync(
     pixel_per_dva: float,
     fixations: list[dict],
     cached_model=None,
+    overlay_alpha: float = 0.5,
 ) -> dict:
     """
     Run inference synchronously (call inside asyncio.to_thread).
@@ -98,7 +99,7 @@ def run_inference_sync(
     print("[Done] Inference complete; generating saliency map...")
     return {
         "original": image_to_png_b64(image),
-        "saliency": density_to_png_b64(image, log_density),
+        "saliency": density_to_png_b64(image, log_density, alpha=overlay_alpha),
         "width": w,
         "height": h,
     }
