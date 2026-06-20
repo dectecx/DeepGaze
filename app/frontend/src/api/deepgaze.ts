@@ -57,7 +57,6 @@ export interface UploadResponse {
   width: number
   height: number
   preview: string   // data:image/png;base64,...
-  path: string
 }
 
 export interface InferResponse {

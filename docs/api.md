@@ -84,8 +84,7 @@ Upload an image and return a `file_id` for subsequent inference.
   "filename": "photo.jpg",
   "width": 1024,
   "height": 768,
-  "preview": "data:image/png;base64,...",
-  "path": "/workspace/app/uploads/550e8400....jpg"
+  "preview": "data:image/png;base64,..."
 }
 ```
 

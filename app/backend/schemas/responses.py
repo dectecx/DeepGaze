@@ -40,7 +40,6 @@ class UploadResponse(BaseModel):
     width: int
     height: int
     preview: str = Field(..., description="data:image/png;base64,... preview image")
-    path: str
 
 
 class InferResponse(BaseModel):
@@ -93,3 +92,9 @@ class CleanupResponse(BaseModel):
 class DeleteUploadResponse(BaseModel):
     deleted: bool = True
     file_id: str
+
+
+class StatsResponse(BaseModel):
+    online: int = Field(..., description="Clients currently connected via WebSocket")
+    total_visits: int = Field(..., description="Cumulative page visits (deduplicated client-side)")
+    total_analyses: int = Field(..., description="Cumulative images analyzed (single + batch)")
