@@ -136,6 +136,14 @@ const fixations = ref<Fixation[]>([])
 const loading = ref(false); const uploading = ref(false); const isDraggingOver = ref(false)
 const viewTab = ref<'original' | 'saliency' | 'raw'>('original')
 
+// Image sizing: "fit to view" scales the image to the visible area; otherwise
+// it fills width and the workspace scrolls. Persisted across sessions.
+const fitView = ref(localStorage.getItem('dg-fit-view') !== '0')
+function toggleFitView() {
+  fitView.value = !fitView.value
+  localStorage.setItem('dg-fit-view', fitView.value ? '1' : '0')
+}
+
 interface UploadedImage {
   file_id: string
   filename: string
@@ -575,6 +583,7 @@ function downloadSaliency() {
       </aside>
 
       <section class="workspace">
+        <div class="workspace-scroll">
         <div v-if="batchMode" class="batch-header">
           <div>
             <p class="batch-title">Batch Results</p>
@@ -589,12 +598,21 @@ function downloadSaliency() {
             <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">Overlay</button>
             <button :class="{ active: viewTab === 'raw' }" :disabled="!saliencyRawSrc" @click="saliencyRawSrc && (viewTab = 'raw')">Raw</button>
           </div>
-          <button v-if="activeDisplaySrc" class="btn-download" title="Download current view" @click="downloadSaliency">
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-              <path d="M7.5 2v7.5M4.5 6.5L7.5 9.5l3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M2.5 11.5v1a1 1 0 001 1h8a1 1 0 001-1v-1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-            </svg>
-          </button>
+          <div class="tab-actions">
+            <button class="btn-icon" :class="{ active: fitView }" :title="fitView ? 'Fit to view (click to fill width)' : 'Fill width (click to fit to view)'" @click="toggleFitView">
+              <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+                <rect x="2.5" y="2.5" width="10" height="10" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
+                <path d="M5 5l-.001 0M10 5h0M5 10h0M10 10h0" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+                <path d="M6 6l3 3M6 9V6h0M6 6h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button v-if="activeDisplaySrc" class="btn-download" title="Download current view" @click="downloadSaliency">
+              <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+                <path d="M7.5 2v7.5M4.5 6.5L7.5 9.5l3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M2.5 11.5v1a1 1 0 001 1h8a1 1 0 001-1v-1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div v-if="!imageSrc && !batchMode" class="empty-state">
@@ -623,8 +641,10 @@ function downloadSaliency() {
           :width="displayW" :height="displayH"
           :native-width="imageW" :native-height="imageH"
           :model-name="config.model" :fixations="fixations"
+          :fit-view="fitView"
           @update:fixations="fixations = $event"
         />
+        </div>
 
         <transition name="fade">
           <div v-if="loading" class="loading-veil" :class="{ 'batch-veil': batchMode }">
@@ -747,7 +767,7 @@ function downloadSaliency() {
 .up-title { font-size: 12.5px; font-weight: 500; color: var(--text-secondary); }
 .up-sub { font-size: 10px; color: var(--text-muted); letter-spacing: 0.05em; }
 .upload-preview {
-  width: 100%; max-height: 100px; object-fit: cover;
+  width: 100%; max-height: 160px; object-fit: contain;
   border-radius: var(--radius-sm); position: relative; z-index: 1;
 }
 .upload-info { z-index: 1; }
@@ -817,10 +837,17 @@ function downloadSaliency() {
 
 /* ── Workspace ── */
 .workspace {
-  min-height: 0; overflow-y: auto;
+  min-height: 0; overflow: hidden;
+  display: flex; flex-direction: column;
+  position: relative;
+}
+/* Inner scroll area; the workspace itself stays put so .loading-veil (inset:0)
+   always covers the visible viewport and keeps its text centered, even when a
+   tall image scrolls. */
+.workspace-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
   display: flex; flex-direction: column;
   padding: 18px 20px;
-  position: relative;
 }
 
 .batch-header {
@@ -849,7 +876,8 @@ function downloadSaliency() {
   padding: 3px; width: fit-content;
   border: 1px solid var(--border-faint);
 }
-.btn-download {
+.tab-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.btn-download, .btn-icon {
   display: flex; align-items: center; justify-content: center;
   width: 32px; height: 32px; border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -857,9 +885,14 @@ function downloadSaliency() {
   color: var(--text-secondary);
   transition: all 0.2s ease;
 }
-.btn-download:hover {
+.btn-download:hover, .btn-icon:hover {
   background: var(--bg-elevated); color: var(--accent-violet);
   border-color: rgba(167,139,250,0.28);
+}
+.btn-icon.active {
+  color: var(--accent-violet);
+  border-color: rgba(167,139,250,0.4);
+  background: rgba(167,139,250,0.1);
 }
 .tab-bar button {
   font-size: 11.5px; padding: 4px 14px;

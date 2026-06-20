@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 
 export interface Fixation {
   x: number
@@ -15,6 +15,7 @@ const props = defineProps<{
   nativeHeight: number
   modelName: string
   fixations: Fixation[]
+  fitView?: boolean      // Scale image to fit the visible area instead of filling width + scrolling
 }>()
 
 const emit = defineEmits<{
@@ -168,6 +169,10 @@ function draw() {
 
 watch([() => props.imageSrc, () => props.saliencySrc, () => props.fixations, scale], draw, { deep: true })
 watch([() => props.width, () => props.height], () => { computeScale(); draw() })
+// Toggling fit mode swaps the flex/CSS sizing; recompute after layout settles.
+// Display size changes are pure CSS (aspect ratio preserved), so fixation
+// coordinate mapping is unaffected — only canvas resolution is refreshed here.
+watch(() => props.fitView, () => { nextTick(() => { computeScale(); draw() }) })
 
 // ── Find nearest point (for drag/delete) ───────────────────────────
 function findNearest(imageX: number, imageY: number, thresholdPx = 18): number {
@@ -291,25 +296,27 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="containerEl" class="canvas-container">
-    <canvas
-      ref="canvasEl"
-      :style="{ cursor: modelName === 'III' && !saliencySrc ? 'crosshair' : 'default' }"
-      @mousedown="onMouseDown"
-      @mousemove="onMouseMove"
-      @mouseup="onMouseUp"
-      @mouseleave="onMouseUp"
-      @contextmenu="onContextMenu"
-      @touchstart.passive="onTouchStart"
-      @touchmove.prevent="onTouchMove"
-      @touchend="onTouchEnd"
-    />
+  <div ref="containerEl" class="canvas-container" :class="{ fit: fitView }">
+    <div class="canvas-stage">
+      <canvas
+        ref="canvasEl"
+        :style="{ cursor: modelName === 'III' && !saliencySrc ? 'crosshair' : 'default' }"
+        @mousedown="onMouseDown"
+        @mousemove="onMouseMove"
+        @mouseup="onMouseUp"
+        @mouseleave="onMouseUp"
+        @contextmenu="onContextMenu"
+        @touchstart.passive="onTouchStart"
+        @touchmove.prevent="onTouchMove"
+        @touchend="onTouchEnd"
+      />
 
-    <div v-if="modelName === 'III' && !saliencySrc" class="canvas-hint">
-      Left-click to add fixation · Right-click to delete · Drag to move
-    </div>
-    <div v-if="modelName === 'III' && saliencySrc && fixations.length > 0" class="canvas-hint canvas-hint--readonly">
-      Fixations overlaid (switch to Original view to edit)
+      <div v-if="modelName === 'III' && !saliencySrc" class="canvas-hint">
+        Left-click to add fixation · Right-click to delete · Drag to move
+      </div>
+      <div v-if="modelName === 'III' && saliencySrc && fixations.length > 0" class="canvas-hint canvas-hint--readonly">
+        Fixations overlaid (switch to Original view to edit)
+      </div>
     </div>
 
     <div v-if="modelName === 'III' && fixations.length > 0" class="fixation-list">
@@ -324,9 +331,10 @@ onUnmounted(() => {
 <style scoped>
 .canvas-container {
   position: relative; width: 100%;
-  /* Never let the column flex parent shrink this below its natural height:
-     with overflow:hidden, a flex item's automatic min-height becomes 0, which
-     would compress (and clip) tall images instead of letting .workspace scroll. */
+  display: flex; flex-direction: column;
+  /* Default ("fill width") mode: keep natural height so .workspace scrolls.
+     With overflow:hidden, a flex item's automatic min-height becomes 0, which
+     would otherwise compress (and clip) tall images instead of scrolling. */
   flex-shrink: 0;
   background: var(--bg-inset);
   border-radius: var(--radius-md);
@@ -334,7 +342,23 @@ onUnmounted(() => {
   border: 1px solid var(--border-faint);
   box-shadow: 0 8px 40px rgba(0,0,0,0.4);
 }
+/* "Fit to view" mode: take the remaining workspace height and scale the image
+   down to fit, so it stays fully visible without scrolling (e.g. tall images,
+   or when the log panel is dragged up). Aspect ratio is preserved, so fixation
+   coordinate mapping is unaffected. */
+.canvas-container.fit { flex: 1 1 auto; min-height: 0; }
+
+.canvas-stage { position: relative; width: 100%; }
+.canvas-container.fit .canvas-stage {
+  flex: 1; min-height: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+
 canvas { display: block; width: 100%; height: auto; }
+.canvas-container.fit canvas {
+  width: auto; height: auto;
+  max-width: 100%; max-height: 100%;
+}
 .canvas-hint {
   position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
   background: var(--bg-inset-deep);
