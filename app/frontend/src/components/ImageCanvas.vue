@@ -221,8 +221,8 @@ function onMouseMove(e: MouseEvent) {
     const { x, y } = canvasToImage(e.clientX, e.clientY)
     const updated = [...props.fixations]
     updated[dragging.value] = {
-      x: Math.round(Math.max(0, Math.min(props.width, x + dragOffset.value.x))),
-      y: Math.round(Math.max(0, Math.min(props.height, y + dragOffset.value.y))),
+      x: Math.round(Math.max(0, Math.min(props.nativeWidth, x + dragOffset.value.x))),
+      y: Math.round(Math.max(0, Math.min(props.nativeHeight, y + dragOffset.value.y))),
     }
     emit('update:fixations', updated)
   })
@@ -263,8 +263,8 @@ function onTouchMove(e: TouchEvent) {
     const { x, y } = canvasToImage(t.clientX, t.clientY)
     const updated = [...props.fixations]
     updated[dragging.value] = {
-      x: Math.round(Math.max(0, Math.min(props.width, x + dragOffset.value.x))),
-      y: Math.round(Math.max(0, Math.min(props.height, y + dragOffset.value.y))),
+      x: Math.round(Math.max(0, Math.min(props.nativeWidth, x + dragOffset.value.x))),
+      y: Math.round(Math.max(0, Math.min(props.nativeHeight, y + dragOffset.value.y))),
     }
     emit('update:fixations', updated)
   })
