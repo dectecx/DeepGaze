@@ -21,6 +21,12 @@ export function useResizablePanel(opts: ResizablePanelOptions) {
   const collapsed = ref(false)
   const height = ref(defaultHeight)
 
+  function maxHeight() {
+    return Math.max(minHeight, Math.floor(window.innerHeight * maxHeightRatio))
+  }
+
+  const maxHeightValue = ref(maxHeight())
+
   try {
     const savedCollapsed = localStorage.getItem(`${storageKey}-collapsed`)
     const savedHeight = localStorage.getItem(`${storageKey}-height`)
@@ -38,8 +44,13 @@ export function useResizablePanel(opts: ResizablePanelOptions) {
     } catch { /* localStorage unavailable */ }
   }
 
-  function maxHeight() {
-    return Math.max(minHeight, Math.floor(window.innerHeight * maxHeightRatio))
+  /** Resize by a pixel delta (positive grows), clamped to [minHeight, maxHeight]. */
+  function resizeBy(delta: number) {
+    if (collapsed.value) return
+    const next = Math.min(Math.max(height.value + delta, minHeight), maxHeightValue.value)
+    if (next === height.value) return
+    height.value = next
+    persist()
   }
 
   function toggle() {
@@ -65,7 +76,7 @@ export function useResizablePanel(opts: ResizablePanelOptions) {
       stopDrag()
       return
     }
-    height.value = Math.min(next, maxHeight())
+    height.value = Math.min(next, maxHeightValue.value)
   }
 
   function stopDrag() {
@@ -90,10 +101,20 @@ export function useResizablePanel(opts: ResizablePanelOptions) {
     e.preventDefault()
   }
 
+  function onWindowResize() {
+    maxHeightValue.value = maxHeight()
+    if (!collapsed.value && height.value > maxHeightValue.value) {
+      height.value = maxHeightValue.value
+      persist()
+    }
+  }
+  window.addEventListener('resize', onWindowResize)
+
   onUnmounted(() => {
     document.removeEventListener('mousemove', onMove)
     document.removeEventListener('mouseup', stopDrag)
+    window.removeEventListener('resize', onWindowResize)
   })
 
-  return { collapsed, height, startDrag, toggle }
+  return { collapsed, height, startDrag, toggle, resizeBy, minHeight, maxHeight: maxHeightValue }
 }

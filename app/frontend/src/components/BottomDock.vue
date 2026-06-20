@@ -36,12 +36,34 @@ function loadTab(): DockTab {
 
 const activeTab = ref<DockTab>(loadTab())
 
-const { collapsed, height, startDrag, toggle } = useResizablePanel({
+const { collapsed, height, startDrag, toggle, resizeBy, minHeight, maxHeight } = useResizablePanel({
   storageKey: 'dg-dock',
   defaultHeight: 200,
   minHeight: 90,
   maxHeightRatio: 0.7,
 })
+
+const RESIZE_STEP = 24
+
+function onResizeKey(e: KeyboardEvent) {
+  switch (e.key) {
+    case 'ArrowUp':
+      resizeBy(RESIZE_STEP)
+      break
+    case 'ArrowDown':
+      resizeBy(-RESIZE_STEP)
+      break
+    case 'Home':
+      resizeBy(maxHeight.value)
+      break
+    case 'End':
+      resizeBy(-maxHeight.value)
+      break
+    default:
+      return
+  }
+  e.preventDefault()
+}
 
 const listEl = ref<HTMLElement | null>(null)
 const autoScroll = ref(true)
@@ -144,7 +166,20 @@ defineExpose({ focusTab })
 
 <template>
   <div class="bottom-dock" :class="{ collapsed }" :style="collapsed ? undefined : { height: `${height}px` }">
-    <div v-if="!collapsed" class="resize-handle" @mousedown="startDrag" title="Drag to resize"></div>
+    <div
+      v-if="!collapsed"
+      class="resize-handle"
+      role="separator"
+      aria-orientation="horizontal"
+      :aria-valuenow="Math.round(height)"
+      :aria-valuemin="minHeight"
+      :aria-valuemax="maxHeight"
+      tabindex="0"
+      aria-label="Resize panel (use arrow keys; Home/End for max/min)"
+      title="Drag or use arrow keys to resize"
+      @mousedown="startDrag"
+      @keydown="onResizeKey"
+    ></div>
 
     <div class="dock-header">
       <button
@@ -278,6 +313,8 @@ defineExpose({ focusTab })
   background: transparent; transition: background 0.2s;
 }
 .resize-handle:hover::after { background: var(--accent-violet); }
+.resize-handle:focus-visible { outline: none; }
+.resize-handle:focus-visible::after { background: var(--accent-violet); height: 3px; }
 
 .dock-header {
   flex-shrink: 0;
