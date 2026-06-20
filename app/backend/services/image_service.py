@@ -63,7 +63,7 @@ def run_inference_sync(
     resize: Optional[int],
     pixel_per_dva: float,
     fixations: list[dict],
-    cached_model=None,
+    cached_model,
     overlay_alpha: float = 0.5,
     include_raw_saliency: bool = False,
 ) -> dict:
@@ -80,7 +80,7 @@ def run_inference_sync(
     centerbias = prepare_centerbias(image, settings.root_dir)
     logger.info(f"[Inference] Model: DeepGaze{model_name}, device: {device}")
 
-    log_density = run_model(model_name, device, image, centerbias, fixations, pixel_per_dva, cached_model)
+    log_density = run_model(model_name, device, image, centerbias, cached_model, fixations, pixel_per_dva)
 
     logger.info("[Done] Inference complete; generating saliency map...")
     result = {
@@ -104,7 +104,7 @@ def run_batch_inference_sync(
     resize: Optional[int],
     pixel_per_dva: float,
     fixations: list[dict],
-    cached_model=None,
+    cached_model,
     overlay_alpha: float = 0.5,
     include_raw_saliency: bool = False,
     progress_cb: ProgressCallback | None = None,
