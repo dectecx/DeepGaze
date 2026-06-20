@@ -40,13 +40,23 @@ docker-compose up --build
 
 ## Environment Variables (Docker)
 
-Set in the `environment` block of `docker-compose.yml`, or use a `.env` file:
+Set in the `environment` block of `docker-compose.yml`, or copy `app/backend/.env.example` to `app/backend/.env`:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DEFAULT_DEVICE` | `cpu` | Inference device (cpu / cuda) |
+| `DEFAULT_MODEL` | `IIE` | Default model for startup warm-up |
+| `DEFAULT_DEVICE` | `cpu` | Inference device (`cpu` / `cuda`) |
+| `DEFAULT_MAX_SIDE` | `1024` | Default max longer-side resize |
+| `DEFAULT_PIXEL_PER_DVA` | `35.0` | Default pixels per degree of visual angle |
 | `MODEL_CACHE_SIZE` | `2` | Maximum number of cached models |
-| `CORS_ORIGINS` | `["http://localhost:5173"]` | Allowed frontend origins |
+| `BATCH_MAX_FILES` | `20` | Max images per batch inference request |
+| `UPLOAD_TTL_HOURS` | `24.0` | Auto-delete uploads older than this |
+| `UPLOAD_CLEANUP_INTERVAL_SECONDS` | `3600` | Background cleanup interval |
+| `UPLOAD_MAX_TOTAL_MB` | `100` | Total upload storage cap |
+| `UPLOAD_MAX_FILE_MB` | `20` | Max single upload file size |
+| `CORS_ORIGINS` | `["http://localhost:5173", ...]` | Allowed frontend origins |
+
+See `app/backend/.env.example` for path overrides and full comments.
 
 ---
 

@@ -93,21 +93,13 @@ npm run dev
 
 ## Environment Variables
 
-Create `app/backend/.env` (optional; defaults are provided):
+Copy the template and edit as needed:
 
-```env
-# Inference defaults
-DEFAULT_MODEL=IIE
-DEFAULT_DEVICE=cpu
-DEFAULT_MAX_SIDE=1024
-DEFAULT_PIXEL_PER_DVA=35.0
-
-# Model cache size (each model is roughly 1-4 GB)
-MODEL_CACHE_SIZE=2
-
-# CORS allowed origins (set specific domains in production)
-CORS_ORIGINS=["http://localhost:5173"]
+```bash
+cp app/backend/.env.example app/backend/.env
 ```
+
+All variables are optional; defaults match `app/backend/core/config.py`. See `app/backend/.env.example` for the full list with descriptions.
 
 ---
 

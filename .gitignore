@@ -9,6 +9,7 @@ sample_images/
 app/uploads/
 app/frontend/node_modules/
 app/frontend/dist/
+app/backend/.env
 
 virtualTab.json
 
