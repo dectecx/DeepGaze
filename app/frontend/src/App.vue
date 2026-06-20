@@ -744,7 +744,7 @@ function downloadSaliency() {
               <button
                 v-if="pendingBatchCount"
                 type="button"
-                class="btn-batch-action"
+                class="btn-batch-action btn-batch-action--pending"
                 @click="cancelAllPending"
               >
                 Cancel all pending
@@ -752,7 +752,7 @@ function downloadSaliency() {
               <button
                 v-if="batchResults.some(r => r.status === 'ok' || r.status === 'error')"
                 type="button"
-                class="btn-batch-action"
+                class="btn-batch-action btn-batch-action--completed"
                 @click="clearCompletedBatch"
               >
                 Clear completed
@@ -1115,8 +1115,25 @@ function downloadSaliency() {
   color: var(--text-muted); cursor: pointer; transition: all 0.2s;
   font-family: var(--font-body); white-space: nowrap;
 }
-.btn-batch-action:hover {
-  color: var(--text-secondary); border-color: var(--border-soft); background: var(--bg-elevated);
+.btn-batch-action--pending {
+  color: var(--accent-rose);
+  border-color: rgba(244,63,94,0.28);
+  background: rgba(244,63,94,0.08);
+}
+.btn-batch-action--pending:hover {
+  color: #fb7185;
+  border-color: rgba(244,63,94,0.42);
+  background: rgba(244,63,94,0.14);
+}
+.btn-batch-action--completed {
+  color: var(--accent-teal);
+  border-color: rgba(94,234,212,0.28);
+  background: rgba(94,234,212,0.08);
+}
+.btn-batch-action--completed:hover {
+  color: #5eead4;
+  border-color: rgba(94,234,212,0.42);
+  background: rgba(94,234,212,0.14);
 }
 .tab-batch-link {
   display: inline-flex; align-items: center; gap: 6px;
