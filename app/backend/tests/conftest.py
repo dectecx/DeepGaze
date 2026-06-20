@@ -1,16 +1,12 @@
-"""Shared pytest fixtures."""
+"""Shared pytest fixtures for backend tests."""
 from __future__ import annotations
 
 import os
-import sys
 import time
 from pathlib import Path
+from typing import Callable
 
 import pytest
-
-ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
 
 @pytest.fixture
@@ -27,9 +23,14 @@ def upload_dir(tmp_path, monkeypatch):
     return directory
 
 
-def write_upload(path: Path, content: bytes = b"x", *, age_seconds: float = 0) -> None:
-    """Create a file and optionally backdate its mtime."""
-    path.write_bytes(content)
-    if age_seconds > 0:
-        old = time.time() - age_seconds
-        os.utime(path, (old, old))
+@pytest.fixture
+def write_upload() -> Callable[..., None]:
+    """Return a helper that creates a file and optionally backdates its mtime."""
+
+    def _write(path: Path, content: bytes = b"x", *, age_seconds: float = 0) -> None:
+        path.write_bytes(content)
+        if age_seconds > 0:
+            old = time.time() - age_seconds
+            os.utime(path, (old, old))
+
+    return _write

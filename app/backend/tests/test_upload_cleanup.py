@@ -12,7 +12,6 @@ from app.backend.services.upload_cleanup import (
     uploads_stats,
     validate_file_size,
 )
-from tests.conftest import write_upload
 
 
 def test_validate_file_size_accepts_within_limit():
@@ -25,7 +24,7 @@ def test_validate_file_size_rejects_oversized():
         validate_file_size(limit + 1)
 
 
-def test_cleanup_by_age_deletes_old_only(upload_dir):
+def test_cleanup_by_age_deletes_old_only(upload_dir, write_upload):
     write_upload(upload_dir / "old.bin", b"a" * 100, age_seconds=7200)
     write_upload(upload_dir / "new.bin", b"b" * 100, age_seconds=30)
 
@@ -37,7 +36,7 @@ def test_cleanup_by_age_deletes_old_only(upload_dir):
     assert (upload_dir / "new.bin").exists() is True
 
 
-def test_cleanup_by_age_zero_deletes_all(upload_dir):
+def test_cleanup_by_age_zero_deletes_all(upload_dir, write_upload):
     write_upload(upload_dir / "a.bin", b"x" * 50)
     write_upload(upload_dir / "b.bin", b"y" * 50)
 
@@ -48,7 +47,7 @@ def test_cleanup_by_age_zero_deletes_all(upload_dir):
     assert uploads_stats() == (0, 0)
 
 
-def test_enforce_size_cap_deletes_oldest_first(upload_dir, monkeypatch):
+def test_enforce_size_cap_deletes_oldest_first(upload_dir, monkeypatch, write_upload):
     monkeypatch.setattr(settings, "upload_max_total_mb", 1)
     write_upload(upload_dir / "first.bin", b"a" * 600_000, age_seconds=100)
     write_upload(upload_dir / "second.bin", b"b" * 600_000, age_seconds=10)
@@ -63,7 +62,7 @@ def test_enforce_size_cap_deletes_oldest_first(upload_dir, monkeypatch):
     assert total <= 1024 * 1024
 
 
-def test_ensure_upload_capacity_frees_space(upload_dir, monkeypatch):
+def test_ensure_upload_capacity_frees_space(upload_dir, monkeypatch, write_upload):
     monkeypatch.setattr(settings, "upload_max_total_mb", 1)
     write_upload(upload_dir / "old.bin", b"x" * 900_000, age_seconds=3600)
 
@@ -77,7 +76,7 @@ def test_ensure_upload_capacity_rejects_file_larger_than_cap(monkeypatch):
     assert ensure_upload_capacity(2 * 1024 * 1024) is False
 
 
-def test_run_cleanup_age_then_size(upload_dir, monkeypatch):
+def test_run_cleanup_age_then_size(upload_dir, monkeypatch, write_upload):
     monkeypatch.setattr(settings, "upload_max_total_mb", 1)
     write_upload(upload_dir / "stale.bin", b"s" * 400_000, age_seconds=7200)
     write_upload(upload_dir / "big1.bin", b"a" * 600_000, age_seconds=100)

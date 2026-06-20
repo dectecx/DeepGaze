@@ -149,7 +149,7 @@ Confirm you installed the PyTorch build for your CUDA version: `pip install torc
 
 ```bash
 pip install -r app/backend/requirements-dev.txt
-python -m pytest tests/ -v
+python -m pytest app/backend/tests/ -v
 ```
 
-Tests cover pure-Python utilities (`inference_utils`, `upload_cleanup`, `image_service`) and do not require a GPU or downloaded model weights.
+Backend tests live in `app/backend/tests/` (frontend tests are managed separately under `app/frontend`). They cover pure-Python utilities (`inference_utils`, `upload_cleanup`, `image_service`) and request-schema validation, and do not require a GPU or downloaded model weights.
