@@ -26,7 +26,7 @@ const storagePanel = ref<InstanceType<typeof UploadStoragePanel> | null>(null)
 const bottomDock = ref<InstanceType<typeof BottomDock> | null>(null)
 
 const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/log`
-const { logs, connected, addLog, clearLogs, onBatchProgress } = useLogSocket(WS_URL)
+const { logs, connected, addLog, clearLogs, onBatchProgress, onUploadsChanged } = useLogSocket(WS_URL)
 
 const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024, pixel_per_dva: 35.0, overlay_alpha: 0.5, include_raw_saliency: false })
 
@@ -408,6 +408,21 @@ onBatchProgress((p) => {
       removeBatchItemLocal(p.file_id)
     } else {
       applyBatchResultItem({ file_id: p.file_id, status: 'error', error: p.error })
+    }
+  }
+})
+
+// The upload dir is shared across sessions; when any client cleans/deletes/uploads,
+// refresh storage everywhere and surface a log for destructive cleanups.
+onUploadsChanged((p) => {
+  loadUploadLimits()
+  storagePanel.value?.refresh()
+  if (p.reason === 'cleanup') {
+    if (p.deleted_count && p.deleted_count > 0) {
+      const freedMb = ((p.freed_bytes ?? 0) / (1024 * 1024)).toFixed(1)
+      addLog(`[Storage] Uploads cleaned: removed ${p.deleted_count} file(s), freed ${freedMb} MB · ${p.file_count} remaining`)
+    } else {
+      addLog(`[Storage] Cleanup ran: no files removed · ${p.file_count} remaining`, 'warn')
     }
   }
 })

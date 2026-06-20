@@ -329,6 +329,20 @@ When `status` is `done`, the message also includes the per-image inference resul
 
 `status` values: `running`, `done`, `error` (with `error` text when failed)
 
+**Uploads changed message** (after `POST /api/upload`, `POST /api/uploads/cleanup`, or `DELETE /api/uploads/{file_id}`)
+```json
+{
+  "type": "uploads_changed",
+  "reason": "cleanup",
+  "file_count": 1,
+  "total_bytes": 2097152,
+  "deleted_count": 2,
+  "freed_bytes": 3145728
+}
+```
+
+The upload directory is shared across sessions, so this message lets every connected client refresh its storage usage in real time (and surface a log when another session runs a cleanup). `reason` is one of `upload`, `delete`, `cleanup`; `deleted_count` and `freed_bytes` are present only for `cleanup`.
+
 ---
 
 ## Model Reference

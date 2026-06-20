@@ -24,6 +24,7 @@ from app.backend.services.upload_cleanup import (
     run_cleanup,
     uploads_stats,
 )
+from app.backend.websocket.manager import manager
 
 router = APIRouter()
 
@@ -32,6 +33,31 @@ _UPLOAD_CHUNK = 1024 * 1024  # 1 MB read chunks while streaming an upload
 
 def _oversize_error() -> str:
     return f"File exceeds {settings.upload_max_file_mb} MB limit"
+
+
+async def _broadcast_uploads_changed(
+    reason: str,
+    deleted_count: int | None = None,
+    freed_bytes: int | None = None,
+) -> None:
+    """Tell every connected client the shared upload directory changed.
+
+    The upload dir is shared across sessions, so a cleanup/delete/upload in one
+    client must let the others refresh their storage panel (and surface a log
+    for destructive cleanups) instead of showing stale usage.
+    """
+    count, total = uploads_stats()
+    payload: dict = {
+        "type": "uploads_changed",
+        "reason": reason,
+        "file_count": count,
+        "total_bytes": total,
+    }
+    if deleted_count is not None:
+        payload["deleted_count"] = deleted_count
+    if freed_bytes is not None:
+        payload["freed_bytes"] = freed_bytes
+    await manager.broadcast(payload)
 
 
 async def _read_capped(file: UploadFile, limit: int) -> bytes | None:
@@ -83,6 +109,11 @@ async def uploads_cleanup(payload: CleanupRequest) -> CleanupResponse:
         max_age_minutes=payload.max_age_minutes,
         enforce_size=True,
     )
+    await _broadcast_uploads_changed(
+        "cleanup",
+        deleted_count=result.deleted_count,
+        freed_bytes=result.freed_bytes,
+    )
     return CleanupResponse(
         deleted_count=result.deleted_count,
         freed_bytes=result.freed_bytes,
@@ -101,6 +132,7 @@ async def delete_upload(file_id: FileId = Path(..., description="file_id (UUID) 
     deleted = await asyncio.to_thread(delete_upload_file, file_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Upload not found")
+    await _broadcast_uploads_changed("delete")
     return DeleteUploadResponse(file_id=file_id)
 
 
@@ -146,6 +178,8 @@ async def upload_image(file: UploadFile = File(...)) -> UploadResponse:
 
     file_id, dest = await asyncio.to_thread(save_upload, content)
     h, w = image.shape[:2]
+
+    await _broadcast_uploads_changed("upload")
 
     return UploadResponse(
         file_id=file_id,

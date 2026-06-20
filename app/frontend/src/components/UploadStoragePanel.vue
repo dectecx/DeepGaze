@@ -49,12 +49,11 @@ async function runCleanup() {
       : `[Cleanup] Deleting uploads older than ${mins} min...`,
   )
   try {
-    const result = await cleanupUploads(mins)
+    await cleanupUploads(mins)
+    // Refresh our own panel immediately (covers a dropped WebSocket); the result
+    // log + cross-session refresh are driven by the broadcast `uploads_changed`
+    // event (App.vue), so every session stays in sync without a duplicate log.
     await refresh()
-    const freedMb = (result.freed_bytes / (1024 * 1024)).toFixed(1)
-    props.onLog?.(
-      `[Cleanup] Removed ${result.deleted_count} file(s), freed ${freedMb} MB · ${result.remaining_count} remaining`,
-    )
   } catch (e: unknown) {
     props.onLog?.(`[Error] Cleanup failed: ${getErrorMessage(e)}`, 'error')
   } finally {

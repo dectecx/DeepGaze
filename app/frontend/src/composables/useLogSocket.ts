@@ -14,6 +14,14 @@ export interface BatchProgress {
   height?: number
 }
 
+export interface UploadsChanged {
+  reason: 'cleanup' | 'delete' | 'upload'
+  file_count: number
+  total_bytes: number
+  deleted_count?: number
+  freed_bytes?: number
+}
+
 const MAX_LOGS = 500
 
 export function useLogSocket(url: string) {
@@ -22,6 +30,7 @@ export function useLogSocket(url: string) {
   let ws: WebSocket | null = null
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let batchProgressHandler: ((p: BatchProgress) => void) | null = null
+  let uploadsChangedHandler: ((p: UploadsChanged) => void) | null = null
 
   // Exponential backoff for reconnects: 1s → 2s → ... capped at 30s.
   // No hard retry cap so the stream auto-recovers whenever the backend returns.
@@ -40,6 +49,10 @@ export function useLogSocket(url: string) {
 
   function onBatchProgress(handler: (p: BatchProgress) => void) {
     batchProgressHandler = handler
+  }
+
+  function onUploadsChanged(handler: (p: UploadsChanged) => void) {
+    uploadsChangedHandler = handler
   }
 
   function connect() {
@@ -72,6 +85,15 @@ export function useLogSocket(url: string) {
             height: msg.height,
           })
         }
+        else if (msg.type === 'uploads_changed') {
+          uploadsChangedHandler?.({
+            reason: msg.reason,
+            file_count: msg.file_count,
+            total_bytes: msg.total_bytes,
+            deleted_count: msg.deleted_count,
+            freed_bytes: msg.freed_bytes,
+          })
+        }
       } catch { /* ignore */ }
     }
   }
@@ -85,5 +107,5 @@ export function useLogSocket(url: string) {
     ws?.close()
   })
 
-  return { logs, connected, addLog, clearLogs, onBatchProgress }
+  return { logs, connected, addLog, clearLogs, onBatchProgress, onUploadsChanged }
 }
