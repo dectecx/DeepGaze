@@ -5,7 +5,6 @@ Uses pydantic-settings; supports .env file and environment variable overrides.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,11 +29,9 @@ class Settings(BaseSettings):
     # CORS: allow frontend dev server in development; set explicit origins in production
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
-    # Inference defaults
+    # Inference defaults (used by startup warm-up)
     default_model: str = "IIE"
     default_device: str = "cpu"
-    default_max_side: int = 1024
-    default_pixel_per_dva: float = 35.0
 
     # Model cache: LRU max concurrent model instances (each ~1-4 GB VRAM/RAM)
     model_cache_size: int = 2

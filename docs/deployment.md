@@ -46,8 +46,6 @@ Set in the `environment` block of `docker-compose.yml`, or copy `app/backend/.en
 |----------|---------|-------------|
 | `DEFAULT_MODEL` | `IIE` | Default model for startup warm-up |
 | `DEFAULT_DEVICE` | `cpu` | Inference device (`cpu` / `cuda`) |
-| `DEFAULT_MAX_SIDE` | `1024` | Default max longer-side resize |
-| `DEFAULT_PIXEL_PER_DVA` | `35.0` | Default pixels per degree of visual angle |
 | `MODEL_CACHE_SIZE` | `2` | Maximum number of cached models |
 | `BATCH_MAX_FILES` | `20` | Max images per batch inference request |
 | `UPLOAD_TTL_HOURS` | `24.0` | Auto-delete uploads older than this |
