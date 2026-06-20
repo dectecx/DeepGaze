@@ -5,7 +5,13 @@ import io
 
 from PIL import Image
 
-from app.backend.services.image_service import resolve_upload_path, save_upload
+import pytest
+
+from app.backend.services.image_service import (
+    resolve_upload_path,
+    save_upload,
+    validate_and_prepare_upload,
+)
 
 
 def test_resolve_upload_path_found(upload_dir, write_upload):
@@ -25,21 +31,26 @@ def _image_bytes(fmt: str) -> bytes:
     return buf.getvalue()
 
 
-def test_save_upload_uses_png_extension(upload_dir):
-    file_id, dest = save_upload(_image_bytes("PNG"))
+def test_validate_and_prepare_upload_png():
+    image, preview, ext = validate_and_prepare_upload(_image_bytes("PNG"))
+    assert ext == ".png"
+    assert image.shape == (8, 8, 3)
+    assert preview.startswith("data:image/png;base64,")
+
+
+def test_validate_and_prepare_upload_jpeg():
+    _, _, ext = validate_and_prepare_upload(_image_bytes("JPEG"))
+    assert ext == ".jpg"
+
+
+def test_validate_and_prepare_upload_rejects_invalid_content():
+    with pytest.raises(ValueError):
+        validate_and_prepare_upload(b"definitely not an image")
+
+
+def test_save_upload_writes_with_given_extension(upload_dir):
+    file_id, dest = save_upload(b"image-bytes", ".png")
     assert dest.suffix == ".png"
     assert dest.parent == upload_dir
     assert dest.exists()
     assert dest.stem == file_id
-
-
-def test_save_upload_uses_jpg_for_jpeg(upload_dir):
-    _, dest = save_upload(_image_bytes("JPEG"))
-    assert dest.suffix == ".jpg"
-    assert dest.exists()
-
-
-def test_save_upload_falls_back_to_png_for_invalid_content(upload_dir):
-    _, dest = save_upload(b"definitely not an image")
-    assert dest.suffix == ".png"
-    assert dest.exists()

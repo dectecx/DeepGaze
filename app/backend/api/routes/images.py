@@ -16,7 +16,11 @@ from app.backend.schemas.responses import (
     UploadResponse,
     UploadsStatusResponse,
 )
-from app.backend.services.image_service import delete_upload_file, make_preview, save_upload
+from app.backend.services.image_service import (
+    delete_upload_file,
+    save_upload,
+    validate_and_prepare_upload,
+)
 from app.backend.services.upload_cleanup import (
     ensure_upload_capacity,
     max_file_bytes,
@@ -159,11 +163,12 @@ async def upload_image(file: UploadFile = File(...)) -> UploadResponse:
     if content is None:
         raise HTTPException(status_code=413, detail=_oversize_error())
 
-    # Validate the bytes really decode as an image BEFORE writing anything to disk,
-    # so invalid content never leaves an orphan file behind.
+    # Decode the bytes once (preview + extension) and validate they are a real
+    # image BEFORE writing anything to disk, so invalid content never leaves an
+    # orphan file behind.
     try:
-        image, preview = await asyncio.to_thread(make_preview, content)
-    except Exception:
+        image, preview, ext = await asyncio.to_thread(validate_and_prepare_upload, content)
+    except ValueError:
         raise HTTPException(status_code=400, detail="Invalid or unsupported image file")
 
     # Only reserve storage (may evict old files) once we know the upload is valid.
@@ -176,7 +181,7 @@ async def upload_image(file: UploadFile = File(...)) -> UploadResponse:
             ),
         )
 
-    file_id, _ = await asyncio.to_thread(save_upload, content)
+    file_id, _ = await asyncio.to_thread(save_upload, content, ext)
     h, w = image.shape[:2]
 
     await _broadcast_uploads_changed("upload")

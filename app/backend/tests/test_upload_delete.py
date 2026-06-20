@@ -14,7 +14,7 @@ def _client() -> TestClient:
 
 
 def test_delete_upload_removes_file(upload_dir):
-    file_id, _ = save_upload(b"fake-image-bytes")
+    file_id, _ = save_upload(b"fake-image-bytes", ".png")
     assert resolve_upload_path(file_id) is not None
 
     resp = _client().delete(f"/api/uploads/{file_id}")

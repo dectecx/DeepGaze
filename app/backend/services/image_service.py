@@ -39,29 +39,32 @@ _FORMAT_TO_EXT = {
 }
 
 
-def _detect_extension(content: bytes) -> str:
-    """Pick a safe extension from the image's real format (header only)."""
+def validate_and_prepare_upload(content: bytes) -> tuple[np.ndarray, str, str]:
+    """Decode the upload bytes once and derive everything the caller needs:
+    the RGB image array, a PNG preview data URI, and a safe storage extension
+    based on the real image format (not the untrusted client filename).
+
+    Raises ValueError if the bytes are not a decodable image, so callers can
+    reject invalid uploads before writing anything to disk.
+    """
     try:
         with Image.open(io.BytesIO(content)) as img:
-            return _FORMAT_TO_EXT.get(img.format or "", ".png")
-    except Exception:
-        return ".png"
+            # Capture the format before convert("RGB"), which drops it.
+            ext = _FORMAT_TO_EXT.get(img.format or "", ".png")
+            image = np.array(img.convert("RGB"))
+    except Exception as e:
+        raise ValueError("Invalid or unsupported image file") from e
+    return image, image_to_png_b64(image), ext
 
 
-def save_upload(content: bytes) -> tuple[str, Path]:
-    """Save uploaded file under a UUID name with an extension derived from the
-    actual image format (not the client-supplied filename); return (file_id, dest)."""
+def save_upload(content: bytes, ext: str) -> tuple[str, Path]:
+    """Persist upload bytes under a UUID name with the given extension; return
+    (file_id, dest). The extension comes from validate_and_prepare_upload so the
+    bytes are not decoded a second time here."""
     file_id = str(uuid.uuid4())
-    ext = _detect_extension(content)
     dest = settings.upload_dir / f"{file_id}{ext}"
     dest.write_bytes(content)
     return file_id, dest
-
-
-def make_preview(content: bytes) -> tuple[np.ndarray, str]:
-    """Generate preview base64 from file bytes; return (image_array, preview_data_uri)"""
-    image = np.array(Image.open(io.BytesIO(content)).convert("RGB"))
-    return image, image_to_png_b64(image)
 
 
 def resolve_upload_path(file_id: str) -> Path | None:
