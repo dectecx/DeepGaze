@@ -1,3 +1,4 @@
+import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 // Minimal View Transitions API surface (not in older TS DOM lib versions)
@@ -15,9 +16,9 @@ const THEME_KEY = 'dg-theme'
  * Dark/light theme state with an animated toggle: uses the View Transitions API
  * (Chrome / Edge / Safari 18+) for a circular reveal expanding from the toggle
  * button, falling back to a CSS clip-path ripple div on unsupported browsers.
- * Persisted to localStorage; initialized immediately so there is no flash.
+ * Persisted to localStorage; initialized on first use so there is no flash.
  */
-export function useTheme() {
+export const useThemeStore = defineStore('theme', () => {
   const isDark = ref(true)
   const isTransitioning = ref(false)
 
@@ -102,4 +103,4 @@ export function useTheme() {
   initTheme()
 
   return { isDark, toggleTheme }
-}
+})

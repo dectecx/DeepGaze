@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import type { Stats } from '../api/deepgaze'
+import { storeToRefs } from 'pinia'
+import { useThemeStore } from '../stores/theme'
+import { useStatsStore } from '../stores/stats'
+import { useLogStore } from '../stores/log'
 
-defineProps<{
-  isDark: boolean
-  stats: Stats
-  statVisits: string
-  statAnalyses: string
-  connected: boolean
-}>()
+const themeStore = useThemeStore()
+const statsStore = useStatsStore()
+const logStore = useLogStore()
 
-const emit = defineEmits<{
-  'toggle-theme': [e: MouseEvent]
-}>()
+const { isDark } = storeToRefs(themeStore)
+const { stats, statVisits, statAnalyses } = storeToRefs(statsStore)
+const { connected } = storeToRefs(logStore)
 </script>
 
 <template>
@@ -30,7 +29,7 @@ const emit = defineEmits<{
     </div>
     <div class="topbar-right">
       <!-- Theme toggle -->
-      <button class="theme-toggle" @click="emit('toggle-theme', $event)" :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'">
+      <button class="theme-toggle" @click="themeStore.toggleTheme($event)" :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'">
         <transition name="icon-swap" mode="out-in">
           <svg v-if="isDark" key="sun" width="16" height="16" viewBox="0 0 16 16" fill="none">
             <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.3"/>

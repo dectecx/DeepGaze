@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { cleanupUploads, getUploadsStatus, getErrorMessage, type UploadsStatus } from '../api/deepgaze'
+import { storeToRefs } from 'pinia'
+import { cleanupUploads, getErrorMessage } from '../api/deepgaze'
+import { useUploadLimitsStore } from '../stores/uploadLimits'
+import { useLogStore } from '../stores/log'
 
-const props = defineProps<{ onLog?: (text: string, level?: 'info' | 'warn' | 'error') => void }>()
-const emit = defineEmits<{ refreshed: [status: UploadsStatus] }>()
+const limitsStore = useUploadLimitsStore()
+const log = useLogStore()
+// `uploadLimits` is the single source of truth for storage status (see store).
+const { uploadLimits: status } = storeToRefs(limitsStore)
 
-const status = ref<UploadsStatus | null>(null)
 const cleanupMinutes = ref(60)
 const cleaning = ref(false)
 
@@ -30,20 +34,11 @@ const autoCleanupNote = computed(() => {
   return `Background cleanup runs ${intervalLabel} and removes files older than ${ttlLabel}.`
 })
 
-async function refresh() {
-  try {
-    status.value = await getUploadsStatus()
-    emit('refreshed', status.value)
-  } catch {
-    props.onLog?.('[Error] Failed to load upload storage status', 'error')
-  }
-}
-
 async function runCleanup() {
   if (cleaning.value) return
   cleaning.value = true
   const mins = cleanupMinutes.value
-  props.onLog?.(
+  log.addLog(
     mins <= 0
       ? '[Cleanup] Deleting all uploads...'
       : `[Cleanup] Deleting uploads older than ${mins} min...`,
@@ -52,18 +47,16 @@ async function runCleanup() {
     await cleanupUploads(mins)
     // Refresh our own panel immediately (covers a dropped WebSocket); the result
     // log + cross-session refresh are driven by the broadcast `uploads_changed`
-    // event (App.vue), so every session stays in sync without a duplicate log.
-    await refresh()
+    // event (workspace store), so every session stays in sync without a duplicate log.
+    await limitsStore.loadUploadLimits()
   } catch (e: unknown) {
-    props.onLog?.(`[Error] Cleanup failed: ${getErrorMessage(e)}`, 'error')
+    log.addLog(`[Error] Cleanup failed: ${getErrorMessage(e)}`, 'error')
   } finally {
     cleaning.value = false
   }
 }
 
-onMounted(refresh)
-
-defineExpose({ refresh, status })
+onMounted(limitsStore.loadUploadLimits)
 </script>
 
 <template>

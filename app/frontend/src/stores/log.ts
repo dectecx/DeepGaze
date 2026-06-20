@@ -1,5 +1,8 @@
-import { ref, onUnmounted } from 'vue'
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
 import type { LogEntry } from '../components/BottomDock.vue'
+import { useWorkspaceStore } from './workspace'
+import { useStatsStore } from './stats'
 
 export interface BatchProgress {
   current: number
@@ -22,27 +25,22 @@ export interface UploadsChanged {
   freed_bytes?: number
 }
 
-export interface StatsPayload {
-  online: number
-  total_visits: number
-  total_analyses: number
-}
-
 const MAX_LOGS = 500
+const RECONNECT_BASE_MS = 1000
+const RECONNECT_MAX_MS = 30000
 
-export function useLogSocket(url: string) {
+/**
+ * Real-time log stream + WebSocket connection. `connect()` opens a single
+ * app-lifetime socket and dispatches incoming messages to the relevant stores
+ * (logs here, batch progress / uploads to the workspace store, stats to the
+ * stats store). Reconnects with capped exponential backoff.
+ */
+export const useLogStore = defineStore('log', () => {
   const logs = ref<LogEntry[]>([])
   const connected = ref(false)
+
   let ws: WebSocket | null = null
   let retryTimer: ReturnType<typeof setTimeout> | null = null
-  let batchProgressHandler: ((p: BatchProgress) => void) | null = null
-  let uploadsChangedHandler: ((p: UploadsChanged) => void) | null = null
-  let statsHandler: ((s: StatsPayload) => void) | null = null
-
-  // Exponential backoff for reconnects: 1s → 2s → ... capped at 30s.
-  // No hard retry cap so the stream auto-recovers whenever the backend returns.
-  const RECONNECT_BASE_MS = 1000
-  const RECONNECT_MAX_MS = 30000
   let reconnectDelay = RECONNECT_BASE_MS
 
   function now() {
@@ -54,19 +52,13 @@ export function useLogSocket(url: string) {
     if (logs.value.length > MAX_LOGS) logs.value.shift()
   }
 
-  function onBatchProgress(handler: (p: BatchProgress) => void) {
-    batchProgressHandler = handler
-  }
-
-  function onUploadsChanged(handler: (p: UploadsChanged) => void) {
-    uploadsChangedHandler = handler
-  }
-
-  function onStats(handler: (s: StatsPayload) => void) {
-    statsHandler = handler
+  function clearLogs() {
+    logs.value = []
   }
 
   function connect() {
+    if (ws) return
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/log`
     ws = new WebSocket(url)
     ws.onopen = () => {
       connected.value = true
@@ -74,6 +66,7 @@ export function useLogSocket(url: string) {
     }
     ws.onclose = () => {
       connected.value = false
+      ws = null
       retryTimer = setTimeout(connect, reconnectDelay)
       reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS)
     }
@@ -83,7 +76,7 @@ export function useLogSocket(url: string) {
         const msg = JSON.parse(e.data)
         if (msg.type === 'log') addLog(msg.text, msg.level ?? 'info')
         else if (msg.type === 'batch_progress') {
-          batchProgressHandler?.({
+          useWorkspaceStore().handleBatchProgress({
             current: msg.current,
             total: msg.total,
             file_id: msg.file_id,
@@ -97,7 +90,7 @@ export function useLogSocket(url: string) {
           })
         }
         else if (msg.type === 'uploads_changed') {
-          uploadsChangedHandler?.({
+          useWorkspaceStore().handleUploadsChanged({
             reason: msg.reason,
             file_count: msg.file_count,
             total_bytes: msg.total_bytes,
@@ -106,7 +99,7 @@ export function useLogSocket(url: string) {
           })
         }
         else if (msg.type === 'stats') {
-          statsHandler?.({
+          useStatsStore().setStats({
             online: msg.online,
             total_visits: msg.total_visits,
             total_analyses: msg.total_analyses,
@@ -116,14 +109,12 @@ export function useLogSocket(url: string) {
     }
   }
 
-  function clearLogs() { logs.value = [] }
-
-  connect()
-
-  onUnmounted(() => {
+  function disconnect() {
     if (retryTimer) clearTimeout(retryTimer)
+    retryTimer = null
     ws?.close()
-  })
+    ws = null
+  }
 
-  return { logs, connected, addLog, clearLogs, onBatchProgress, onUploadsChanged, onStats }
-}
+  return { logs, connected, addLog, clearLogs, connect, disconnect }
+})

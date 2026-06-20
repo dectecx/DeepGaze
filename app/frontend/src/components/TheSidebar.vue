@@ -1,35 +1,23 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import ModelConfig from './ModelConfig.vue'
-import type { ModelConfig as ModelConfigType } from './ModelConfig.vue'
 import UploadStoragePanel from './UploadStoragePanel.vue'
-import type { UploadsStatus } from '../api/deepgaze'
+import { useWorkspaceStore } from '../stores/workspace'
+import { useUploadLimitsStore } from '../stores/uploadLimits'
+import { useSystemStore } from '../stores/system'
 
-defineProps<{
-  config: ModelConfigType
-  hasCuda: boolean
-  hasBatchQueue: boolean
-  imageSrc: string
-  batchInfoTooltip: string
-  batchUploadsCount: number
-  pendingBatchCount: number
-  workspaceView: 'single' | 'batch'
-  fixationsCount: number
-  canInfer: boolean
-  loading: boolean
-  uploading: boolean
-  runButtonLabel: string
-}>()
+const workspace = useWorkspaceStore()
+const limitsStore = useUploadLimitsStore()
+const systemStore = useSystemStore()
 
-const emit = defineEmits<{
-  'update:config': [v: ModelConfigType]
-  files: [files: FileList | File[]]
-  run: []
-  log: [text: string, level?: 'info' | 'warn' | 'error']
-  refreshed: [status: UploadsStatus]
-}>()
+const {
+  config, hasBatchQueue, imageSrc, batchUploads, pendingBatchCount,
+  workspaceView, fixations, canInfer, loading, uploading, runButtonLabel,
+} = storeToRefs(workspace)
+const { batchInfoTooltip } = storeToRefs(limitsStore)
+const { hasCuda } = storeToRefs(systemStore)
 
-const storagePanel = ref<InstanceType<typeof UploadStoragePanel> | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const isDraggingOver = ref(false)
 
@@ -40,19 +28,15 @@ function triggerFilePicker() {
 function onFileInput(e: Event) {
   const input = e.target as HTMLInputElement
   const list = input.files
-  if (list?.length) emit('files', list)
+  if (list?.length) workspace.handleFiles(list)
   input.value = ''
 }
 
 function onDrop(e: DragEvent) {
   isDraggingOver.value = false
   const list = e.dataTransfer?.files
-  if (list?.length) emit('files', list)
+  if (list?.length) workspace.handleFiles(list)
 }
-
-defineExpose({
-  refreshStorage: () => storagePanel.value?.refresh(),
-})
 </script>
 
 <template>
@@ -101,18 +85,14 @@ defineExpose({
             <circle cx="10.5" cy="13.5" r="2.2" stroke="currentColor" stroke-width="1.1"/>
             <path d="M3 19.5l6-5 4.5 4.5 3.5-3.5 7 4.5" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
           </svg>
-          <p class="up-title">Queue · {{ batchUploadsCount }} images</p>
+          <p class="up-title">Queue · {{ batchUploads.length }} images</p>
           <p class="up-sub">{{ pendingBatchCount }} pending · click or drop to add more</p>
         </template>
         </div>
       </div>
 
       <!-- Model config -->
-      <ModelConfig
-        :model-value="config"
-        :has-cuda="hasCuda"
-        @update:model-value="emit('update:config', $event)"
-      />
+      <ModelConfig v-model="config" :has-cuda="hasCuda" />
 
       <!-- III hint -->
       <transition name="tip">
@@ -124,7 +104,7 @@ defineExpose({
           <div>
             <p class="tip-title">Scanpath Mode</p>
             <p class="tip-body">Left-click add · Right-click delete · Drag to adjust</p>
-            <span v-if="fixationsCount > 0" class="tip-count">{{ fixationsCount }} fixation(s)</span>
+            <span v-if="fixations.length > 0" class="tip-count">{{ fixations.length }} fixation(s)</span>
           </div>
         </div>
       </transition>
@@ -143,7 +123,7 @@ defineExpose({
       </transition>
 
       <!-- Run -->
-      <button class="btn-run" :disabled="!canInfer" @click="emit('run')">
+      <button class="btn-run" :disabled="!canInfer" @click="workspace.runInfer()">
         <span v-if="loading || uploading" class="run-spinner"></span>
         <template v-else>
           <svg width="11" height="11" viewBox="0 0 11 11" fill="currentColor"><path d="M2 1.5l7.5 4-7.5 4z"/></svg>
@@ -151,7 +131,7 @@ defineExpose({
         </template>
       </button>
 
-      <UploadStoragePanel ref="storagePanel" :on-log="(t, l) => emit('log', t, l)" @refreshed="emit('refreshed', $event)" />
+      <UploadStoragePanel />
     </div>
   </aside>
 </template>

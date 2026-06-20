@@ -39,9 +39,18 @@ Reconnect with exponential backoff (capped); reset the delay after a successful 
 ## Component Rules
 
 - Use `<script setup lang="ts">` syntax
-- Extract business logic to `composables/` with `use` prefix naming
-- Components receive data via `props` and emit events upward via `emit`
+- Shared application state lives in Pinia stores under `src/stores/` (see State Management Rules); use `composables/` only for reusable, instance-scoped logic (e.g. `useResizablePanel`)
+- For leaf/presentational components, prefer `props` in and `emit` events up; components that consume shared state may read it directly from a store
 - Define types in `<script setup>` or separate `.ts` type files
+
+## State Management Rules
+
+- Manage shared/global state with Pinia stores in `src/stores/`, one store per concern (e.g. `theme`, `stats`, `uploadLimits`, `system`, `log`, `workspace`)
+- Use the setup-store style: `defineStore('name', () => { ... return { ... } })`
+- In components, read store state via `storeToRefs(store)` and call actions directly off the store instance
+- Stores may depend on other stores by calling `useOtherStore()` inside actions (keep cross-store value imports out of module top-level eval to avoid cycles)
+- Keep the WebSocket connection in the `log` store; it dispatches incoming messages to the relevant stores
+- `App.vue` is a thin assembly + lifecycle layer (instantiate stores, `onMounted` init, connect the socket); do not put business logic there
 
 ## Type Rules
 
@@ -64,6 +73,10 @@ Cap unbounded client-side growth and clean up on unmount:
 
 ## Composable Rules
 
+Use composables for reusable logic tied to a component instance lifecycle (DOM
+listeners, timers). Cross-component shared state belongs in a Pinia store, not a
+module-singleton composable.
+
 ```typescript
 // ✓ Correct composable structure
 export function useFeatureName() {
@@ -77,5 +90,5 @@ export function useFeatureName() {
 ## Disallowed Practices
 
 - Do not import `HelloWorld.vue` (removed)
-- Do not manage global state outside `App.vue` (consider Pinia if needed)
+- Do not manage shared application state with module-level singletons or by hand-rolling provide/inject; use a Pinia store
 - Do not manipulate the DOM directly in components (use Vue refs and template directives)

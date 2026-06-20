@@ -1,13 +1,15 @@
+import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { getUploadsStatus, type UploadsStatus } from '../api/deepgaze'
 
 /**
  * Upload quota state (per-file / total size caps and batch count) plus
- * pre-upload validation. Limits are shared by the sidebar tooltip and the
- * workspace upload flow; `validateFiles` takes the current queue length so it
- * stays decoupled from batch state.
+ * pre-upload validation. This is the single source of truth for upload status:
+ * the sidebar tooltip, the storage panel, and the workspace upload flow all read
+ * `uploadLimits`. `validateFiles` takes the current queue length so it stays
+ * decoupled from batch state.
  */
-export function useUploadLimits() {
+export const useUploadLimitsStore = defineStore('uploadLimits', () => {
   const uploadLimits = ref<UploadsStatus | null>(null)
 
   const batchInfoTooltip = computed(() => {
@@ -55,4 +57,4 @@ export function useUploadLimits() {
   }
 
   return { uploadLimits, batchInfoTooltip, loadUploadLimits, validateFiles }
-}
+})

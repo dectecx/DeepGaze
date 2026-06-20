@@ -1,9 +1,12 @@
-import { ref, computed, type Ref } from 'vue'
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
 import type { Fixation } from '../components/ImageCanvas.vue'
 import type { ModelConfig as ModelConfigType } from '../components/ModelConfig.vue'
 import type { BatchResultItem } from '../components/BatchResultsGrid.vue'
 import type { InferHistoryItem } from '../components/InferenceHistory.vue'
-import type { BatchProgress, UploadsChanged } from './useLogSocket'
+import type { BatchProgress, UploadsChanged } from './log'
+import { useLogStore } from './log'
+import { useUploadLimitsStore } from './uploadLimits'
 import {
   uploadImage,
   runBatchInference,
@@ -11,8 +14,6 @@ import {
   getErrorMessage,
   type BatchInferResultItem,
 } from '../api/deepgaze'
-
-type LogLevel = 'info' | 'warn' | 'error'
 
 interface UploadedImage {
   file_id: string
@@ -22,33 +23,20 @@ interface UploadedImage {
   height: number
 }
 
-export interface GazeWorkspaceOptions {
-  /** Live model configuration (model / device / resize / ...). */
-  config: Ref<ModelConfigType>
-  /** Append a line to the shared log dock. */
-  addLog: (text: string, level?: LogLevel) => void
-  limits: {
-    loadUploadLimits: () => Promise<void>
-    validateFiles: (files: File[], queueCount: number) => string | null
-  }
-  hooks: {
-    /** Refresh the storage panel after an upload/cancel/cleanup. */
-    refreshStorage: () => void
-    /** Focus the history tab in the bottom dock after a batch completes. */
-    focusHistory: () => void
-  }
-}
-
 const HISTORY_MAX = 30
 
 /**
- * Core analysis state machine: single-image view, batch queue, inference
- * history, upload handling, running inference and downloads. These concerns
- * share the central single-view display state (both batch selection and history
- * write into it), so they live together here rather than in separate composables.
+ * Core analysis state machine: model configuration, single-image view, batch
+ * queue, inference history, upload handling, running inference and downloads.
+ * These concerns share the central single-view display state (both batch
+ * selection and history write into it), so they live together in one store.
  */
-export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
-  const { config, addLog, limits, hooks } = opts
+export const useWorkspaceStore = defineStore('workspace', () => {
+  const log = useLogStore()
+  const limits = useUploadLimitsStore()
+
+  // ── Model configuration ──
+  const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024, pixel_per_dva: 35.0, overlay_alpha: 0.5, include_raw_saliency: false })
 
   // ── Single-image display state ──
   const fileId = ref(''); const imageSrc = ref(''); const imageW = ref(0); const imageH = ref(0); const imageFilename = ref('')
@@ -93,6 +81,12 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
   // ── History ──
   const history = ref<InferHistoryItem[]>([])
   const activeHistoryId = ref<string | null>(null)
+  // Incremented to request the UI focus the history tab (after a batch run, or
+  // when the user clicks a "History" link). App.vue watches this signal.
+  const historyFocusSignal = ref(0)
+  function requestHistoryFocus() {
+    historyFocusSignal.value++
+  }
 
   const canInfer = computed(() => {
     if (loading.value || uploading.value) return false
@@ -318,13 +312,12 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
   // refresh storage everywhere and surface a log for destructive cleanups.
   function handleUploadsChanged(p: UploadsChanged) {
     limits.loadUploadLimits()
-    hooks.refreshStorage()
     if (p.reason === 'cleanup') {
       if (p.deleted_count && p.deleted_count > 0) {
         const freedMb = ((p.freed_bytes ?? 0) / (1024 * 1024)).toFixed(1)
-        addLog(`[Storage] Uploads cleaned: removed ${p.deleted_count} file(s), freed ${freedMb} MB · ${p.file_count} remaining`)
+        log.addLog(`[Storage] Uploads cleaned: removed ${p.deleted_count} file(s), freed ${freedMb} MB · ${p.file_count} remaining`)
       } else {
-        addLog(`[Storage] Cleanup ran: no files removed · ${p.file_count} remaining`, 'warn')
+        log.addLog(`[Storage] Cleanup ran: no files removed · ${p.file_count} remaining`, 'warn')
       }
     }
   }
@@ -336,7 +329,7 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
     await limits.loadUploadLimits()
     const validationError = limits.validateFiles(files, batchResults.value.length)
     if (validationError) {
-      addLog(`[Error] ${validationError}`, 'error')
+      log.addLog(`[Error] ${validationError}`, 'error')
       return
     }
 
@@ -346,7 +339,7 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
     try {
       let added = 0
       for (const file of files) {
-        addLog(`[Upload] ${file.name}`)
+        log.addLog(`[Upload] ${file.name}`)
         const data = await uploadImage(file)
         batchUploads.value.push({
           file_id: data.file_id,
@@ -370,11 +363,10 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
         showSingleFromBatch(batchResults.value[0].file_id)
       }
 
-      addLog(`[Done] ${added} image(s) added to queue (${batchResults.value.length} total)`)
+      log.addLog(`[Done] ${added} image(s) added to queue (${batchResults.value.length} total)`)
       await limits.loadUploadLimits()
-      hooks.refreshStorage()
     } catch (e: unknown) {
-      addLog(`[Error] Upload failed: ${getErrorMessage(e)}`, 'error')
+      log.addLog(`[Error] Upload failed: ${getErrorMessage(e)}`, 'error')
     } finally {
       uploading.value = false
     }
@@ -389,7 +381,7 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
     const pendingIds = batchResults.value.filter(r => r.status === 'pending').map(r => r.file_id)
     if (!pendingIds.length) return
     loading.value = true
-    addLog(`[Batch] Starting analysis on ${pendingIds.length} pending image(s) · DeepGaze${config.value.model}`)
+    log.addLog(`[Batch] Starting analysis on ${pendingIds.length} pending image(s) · DeepGaze${config.value.model}`)
     try {
       const data = await runBatchInference({
         file_ids: pendingIds,
@@ -402,10 +394,10 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
         fixations: [],
       })
       for (const item of data.results) applyBatchResultItem(item)
-      addLog(`[Batch Done] ${data.completed}/${data.total} succeeded`)
-      if (data.completed > 0) hooks.focusHistory()
+      log.addLog(`[Batch Done] ${data.completed}/${data.total} succeeded`)
+      if (data.completed > 0) requestHistoryFocus()
     } catch (e: unknown) {
-      addLog(`[Error] ${getErrorMessage(e)}`, 'error')
+      log.addLog(`[Error] ${getErrorMessage(e)}`, 'error')
     } finally {
       loading.value = false
     }
@@ -417,11 +409,10 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
     try {
       await deleteUpload(targetFileId)
       removeBatchItemLocal(targetFileId)
-      addLog(`[Cancel] Removed ${item.filename} from queue`)
+      log.addLog(`[Cancel] Removed ${item.filename} from queue`)
       await limits.loadUploadLimits()
-      hooks.refreshStorage()
     } catch (e: unknown) {
-      addLog(`[Error] Cancel failed: ${getErrorMessage(e)}`, 'error')
+      log.addLog(`[Error] Cancel failed: ${getErrorMessage(e)}`, 'error')
     }
   }
 
@@ -439,9 +430,8 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
     } else if (workspaceView.value === 'single' && !batchResults.value.some(r => r.file_id === fileId.value)) {
       showSingleFromBatch(batchResults.value[0].file_id)
     }
-    addLog(`[Cancel] Removed ${pending.length} pending image(s) from queue`)
+    log.addLog(`[Cancel] Removed ${pending.length} pending image(s) from queue`)
     await limits.loadUploadLimits()
-    hooks.refreshStorage()
   }
 
   function clearCompletedBatch() {
@@ -453,7 +443,7 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
       workspaceView.value = 'single'
     }
     const removed = before - batchResults.value.length
-    if (removed) addLog(`[Batch] Cleared ${removed} completed item(s) from queue`)
+    if (removed) log.addLog(`[Batch] Cleared ${removed} completed item(s) from queue`)
   }
 
   function downloadSaliency() {
@@ -468,6 +458,8 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
   }
 
   return {
+    // model config
+    config,
     // single-view state
     fileId, imageSrc, imageW, imageH, imageFilename,
     saliencySrc, saliencyRawSrc, inferredW, inferredH,
@@ -479,7 +471,7 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
     hasBatchQueue, pendingBatchCount, hasPendingBatch, runButtonLabel,
     batchProgressLabel, showBatchHistoryHint,
     // history
-    history, activeHistoryId,
+    history, activeHistoryId, historyFocusSignal, requestHistoryFocus,
     canInfer,
     // actions
     showBatchView, openBatchItemSingle,
@@ -490,4 +482,4 @@ export function useGazeWorkspace(opts: GazeWorkspaceOptions) {
     // socket handlers
     handleBatchProgress, handleUploadsChanged,
   }
-}
+})

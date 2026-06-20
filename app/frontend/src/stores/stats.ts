@@ -1,3 +1,4 @@
+import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { getStats, recordVisit, type Stats } from '../api/deepgaze'
 
@@ -9,9 +10,9 @@ const VISIT_KEY = 'dg-last-visit'
 /**
  * Usage stats (online / cumulative visits / cumulative analyses). Initial values
  * come from the REST API; live updates arrive via the WebSocket `stats` event,
- * which the caller forwards through `setStats`.
+ * which the log store forwards through `setStats`.
  */
-export function useUsageStats() {
+export const useStatsStore = defineStore('stats', () => {
   const stats = ref<Stats>({ online: 0, total_visits: 0, total_analyses: 0 })
 
   const statVisits = computed(() => stats.value.total_visits.toLocaleString())
@@ -36,4 +37,4 @@ export function useUsageStats() {
   }
 
   return { stats, statVisits, statAnalyses, setStats, recordVisitIfNeeded }
-}
+})

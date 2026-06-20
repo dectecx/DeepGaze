@@ -1,46 +1,21 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { storeToRefs } from 'pinia'
 import ImageCanvas from './ImageCanvas.vue'
-import type { Fixation } from './ImageCanvas.vue'
 import BatchResultsGrid from './BatchResultsGrid.vue'
-import type { BatchResultItem } from './BatchResultsGrid.vue'
+import { useWorkspaceStore } from '../stores/workspace'
 
-defineProps<{
-  workspaceView: 'single' | 'batch'
-  hasBatchQueue: boolean
-  batchResults: BatchResultItem[]
-  batchUploadsCount: number
-  pendingBatchCount: number
-  model: string
-  batchProgressLabel: string
-  showBatchHistoryHint: boolean
-  imageSrc: string
-  saliencySrc: string
-  saliencyRawSrc: string
-  activeDisplaySrc: string
-  viewTab: 'original' | 'saliency' | 'raw'
-  displayW: number
-  displayH: number
-  imageW: number
-  imageH: number
-  viewingModel: string
-  fixations: Fixation[]
-  fitView: boolean
-  historyCount: number
-  loading: boolean
-}>()
+const workspace = useWorkspaceStore()
 
-const emit = defineEmits<{
-  'update:viewTab': [tab: 'original' | 'saliency' | 'raw']
-  'update:fixations': [fixations: Fixation[]]
-  'toggle-fit-view': []
-  download: []
-  'show-batch-view': []
-  'cancel-all-pending': []
-  'clear-completed': []
-  'focus-history': []
-  select: [fileId: string]
-  cancel: [fileId: string]
-}>()
+const {
+  workspaceView, hasBatchQueue, batchResults, batchUploads, pendingBatchCount,
+  config, batchProgressLabel, showBatchHistoryHint,
+  imageSrc, saliencySrc, saliencyRawSrc, activeDisplaySrc, viewTab,
+  displayW, displayH, imageW, imageH, viewingModel, fixations, fitView,
+  history, loading,
+} = storeToRefs(workspace)
+
+const model = computed(() => config.value.model)
 </script>
 
 <template>
@@ -50,7 +25,7 @@ const emit = defineEmits<{
       <div class="batch-header">
         <div>
           <p class="batch-title">Batch Results</p>
-          <p class="batch-sub">{{ batchUploadsCount }} in queue · {{ pendingBatchCount }} pending · DeepGaze{{ model }}</p>
+          <p class="batch-sub">{{ batchUploads.length }} in queue · {{ pendingBatchCount }} pending · DeepGaze{{ model }}</p>
         </div>
         <div class="batch-header-actions">
           <p v-if="batchProgressLabel" class="batch-progress">{{ batchProgressLabel }}</p>
@@ -58,7 +33,7 @@ const emit = defineEmits<{
             v-if="pendingBatchCount"
             type="button"
             class="btn-batch-action btn-batch-action--pending"
-            @click="emit('cancel-all-pending')"
+            @click="workspace.cancelAllPending()"
           >
             Cancel all pending
           </button>
@@ -66,7 +41,7 @@ const emit = defineEmits<{
             v-if="batchResults.some(r => r.status === 'ok' || r.status === 'error')"
             type="button"
             class="btn-batch-action btn-batch-action--completed"
-            @click="emit('clear-completed')"
+            @click="workspace.clearCompletedBatch()"
           >
             Clear completed
           </button>
@@ -81,7 +56,7 @@ const emit = defineEmits<{
           </svg>
           <p class="batch-history-hint-text">
             Click a completed card for full view, or open
-            <button type="button" class="batch-history-link" @click="emit('focus-history')">History</button>
+            <button type="button" class="batch-history-link" @click="workspace.requestHistoryFocus()">History</button>
             below (newest on the left).
           </p>
         </div>
@@ -90,36 +65,36 @@ const emit = defineEmits<{
       <BatchResultsGrid
         :items="batchResults"
         :model="model"
-        @select="emit('select', $event)"
-        @cancel="emit('cancel', $event)"
+        @select="workspace.openBatchItemSingle($event)"
+        @cancel="workspace.cancelBatchItem($event)"
       />
     </template>
 
     <template v-else-if="imageSrc">
     <div class="tab-row">
       <div class="tab-bar">
-        <button :class="{ active: viewTab === 'original' }" @click="emit('update:viewTab', 'original')">Original</button>
-        <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && emit('update:viewTab', 'saliency')">Overlay</button>
-        <button :class="{ active: viewTab === 'raw' }" :disabled="!saliencyRawSrc" @click="saliencyRawSrc && emit('update:viewTab', 'raw')">Raw</button>
+        <button :class="{ active: viewTab === 'original' }" @click="viewTab = 'original'">Original</button>
+        <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">Overlay</button>
+        <button :class="{ active: viewTab === 'raw' }" :disabled="!saliencyRawSrc" @click="saliencyRawSrc && (viewTab = 'raw')">Raw</button>
         <button
           v-if="hasBatchQueue"
           type="button"
           class="tab-batch-link"
-          @click="emit('show-batch-view')"
+          @click="workspace.showBatchView()"
         >
           Batch Results
-          <span class="tab-batch-count">{{ batchUploadsCount }}</span>
+          <span class="tab-batch-count">{{ batchUploads.length }}</span>
         </button>
       </div>
       <div class="tab-actions">
-        <button class="btn-icon" :class="{ active: fitView }" :title="fitView ? 'Fit to view (click to fill width)' : 'Fill width (click to fit to view)'" @click="emit('toggle-fit-view')">
+        <button class="btn-icon" :class="{ active: fitView }" :title="fitView ? 'Fit to view (click to fill width)' : 'Fill width (click to fit to view)'" @click="workspace.toggleFitView()">
           <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
             <rect x="2.5" y="2.5" width="10" height="10" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
             <path d="M5 5l-.001 0M10 5h0M5 10h0M10 10h0" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
             <path d="M6 6l3 3M6 9V6h0M6 6h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
-        <button v-if="activeDisplaySrc" class="btn-download" title="Download current view" @click="emit('download')">
+        <button v-if="activeDisplaySrc" class="btn-download" title="Download current view" @click="workspace.downloadSaliency()">
           <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
             <path d="M7.5 2v7.5M4.5 6.5L7.5 9.5l3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
             <path d="M2.5 11.5v1a1 1 0 001 1h8a1 1 0 001-1v-1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -135,7 +110,7 @@ const emit = defineEmits<{
       :native-width="imageW" :native-height="imageH"
       :model-name="viewingModel" :fixations="fixations"
       :fit-view="fitView"
-      @update:fixations="emit('update:fixations', $event)"
+      @update:fixations="fixations = $event"
     />
     </template>
 
@@ -150,8 +125,8 @@ const emit = defineEmits<{
       </div>
       <p class="empty-title">Upload image(s) to start analysis</p>
       <p class="empty-body">Drag to the left panel, or select multiple with Ctrl/Shift+click</p>
-      <p v-if="historyCount" class="empty-body history-hint">
-        Or pick a result from the <button type="button" class="empty-history-link" @click="emit('focus-history')">History</button> panel below
+      <p v-if="history.length" class="empty-body history-hint">
+        Or pick a result from the <button type="button" class="empty-history-link" @click="workspace.requestHistoryFocus()">History</button> panel below
       </p>
     </div>
 
