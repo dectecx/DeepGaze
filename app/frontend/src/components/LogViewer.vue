@@ -212,4 +212,10 @@ function onScroll() {
 .log-row.info  .log-text { color: rgba(147, 197, 253, 0.9); }
 .log-row.warn  .log-text { color: rgba(252, 211, 77,  0.9); }
 .log-row.error .log-text { color: rgba(252, 165, 165, 0.9); }
+
+/* Light mode needs darker, higher-contrast text on the light background. */
+:global(html.light) .log-row.info  .log-text { color: #1d4ed8; }
+:global(html.light) .log-row.warn  .log-text { color: #b45309; }
+:global(html.light) .log-row.error .log-text { color: #be123c; }
+:global(html.light) .log-time { opacity: 0.85; }
 </style>
