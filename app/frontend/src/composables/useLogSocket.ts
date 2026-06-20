@@ -1,11 +1,20 @@
 import { ref, onUnmounted } from 'vue'
 import type { LogEntry } from '../components/LogViewer.vue'
 
+export interface BatchProgress {
+  current: number
+  total: number
+  file_id: string
+  status: 'running' | 'done' | 'error'
+  error?: string
+}
+
 export function useLogSocket(url: string) {
   const logs = ref<LogEntry[]>([])
   const connected = ref(false)
   let ws: WebSocket | null = null
   let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let batchProgressHandler: ((p: BatchProgress) => void) | null = null
 
   function now() {
     return new Date().toLocaleTimeString('zh-TW', { hour12: false })
@@ -13,6 +22,10 @@ export function useLogSocket(url: string) {
 
   function addLog(text: string, level: LogEntry['level'] = 'info') {
     logs.value.push({ time: now(), level, text })
+  }
+
+  function onBatchProgress(handler: (p: BatchProgress) => void) {
+    batchProgressHandler = handler
   }
 
   function connect() {
@@ -27,6 +40,15 @@ export function useLogSocket(url: string) {
       try {
         const msg = JSON.parse(e.data)
         if (msg.type === 'log') addLog(msg.text, msg.level ?? 'info')
+        else if (msg.type === 'batch_progress') {
+          batchProgressHandler?.({
+            current: msg.current,
+            total: msg.total,
+            file_id: msg.file_id,
+            status: msg.status,
+            error: msg.error,
+          })
+        }
       } catch { /* ignore */ }
     }
   }
@@ -40,5 +62,5 @@ export function useLogSocket(url: string) {
     ws?.close()
   })
 
-  return { logs, connected, addLog, clearLogs }
+  return { logs, connected, addLog, clearLogs, onBatchProgress }
 }

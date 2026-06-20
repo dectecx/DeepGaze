@@ -125,6 +125,71 @@ Run DeepGaze inference and return a saliency map.
 
 ---
 
+### POST /api/infer/batch
+
+Run DeepGaze inference on multiple uploaded images sequentially (web version of `predict_batch.py`).  
+Progress is broadcast via WebSocket (`batch_progress` messages) and inference logs (`log` messages).
+
+**Request** (JSON)
+```json
+{
+  "file_ids": [
+    "550e8400-e29b-41d4-a716-446655440000",
+    "661f9511-f3ac-52e5-b827-557766551111"
+  ],
+  "model": "IIE",
+  "device": "cpu",
+  "resize": 1024,
+  "pixel_per_dva": 35.0,
+  "overlay_alpha": 0.5,
+  "fixations": []
+}
+```
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `file_ids` | string[] | required | IDs returned by the `upload` endpoint (max 20 by default) |
+| `model` | `"I" \| "IIE" \| "III" \| "MSDB"` | `"IIE"` | DeepGaze version |
+| `device` | `"cpu" \| "cuda"` | `"cpu"` | Inference device |
+| `resize` | int \| null | `null` | Max pixels on the long edge; null means no resize |
+| `pixel_per_dva` | float | `35.0` | Pixels per degree of visual angle (required for MSDB) |
+| `overlay_alpha` | float | `0.5` | Saliency overlay opacity (0–1) |
+| `fixations` | `[{x, y}]` | `[]` | Fixation history (III only; batch mode typically uses image center) |
+
+**Response**
+```json
+{
+  "results": [
+    {
+      "file_id": "550e8400-e29b-41d4-a716-446655440000",
+      "status": "ok",
+      "original": "data:image/png;base64,...",
+      "saliency": "data:image/png;base64,...",
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "file_id": "661f9511-f3ac-52e5-b827-557766551111",
+      "status": "error",
+      "error": "Image not found; please upload again"
+    }
+  ],
+  "completed": 1,
+  "failed": 1,
+  "total": 2
+}
+```
+
+**Error responses**
+| Status code | Description |
+|-------------|-------------|
+| 400 | Too many file_ids (exceeds `batch_max_files`, default 20) |
+| 500 | Batch inference failed (model load error, etc.) |
+
+Individual image failures are returned in `results` with `"status": "error"`; the request still returns 200 if the batch runner completes.
+
+---
+
 ## WebSocket
 
 ### WS /ws/log
@@ -152,6 +217,20 @@ ws.onmessage = (e) => {
 ```
 
 Level values: `info`, `warn`, `error`
+
+**Batch progress message** (during `POST /api/infer/batch`)
+```json
+{
+  "type": "batch_progress",
+  "current": 2,
+  "total": 5,
+  "file_id": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "running",
+  "error": null
+}
+```
+
+`status` values: `running`, `done`, `error` (with `error` text when failed)
 
 ---
 

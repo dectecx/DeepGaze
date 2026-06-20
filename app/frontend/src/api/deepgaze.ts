@@ -25,6 +25,33 @@ export interface InferRequest {
   fixations?: FixationPoint[]
 }
 
+export interface BatchInferRequest {
+  file_ids: string[]
+  model: 'I' | 'IIE' | 'III' | 'MSDB'
+  device: 'cpu' | 'cuda'
+  resize: number | null
+  pixel_per_dva: number
+  overlay_alpha?: number
+  fixations?: FixationPoint[]
+}
+
+export interface BatchInferResultItem {
+  file_id: string
+  status: 'ok' | 'error'
+  error?: string
+  original?: string
+  saliency?: string
+  width?: number
+  height?: number
+}
+
+export interface BatchInferResponse {
+  results: BatchInferResultItem[]
+  completed: number
+  failed: number
+  total: number
+}
+
 export interface UploadResponse {
   file_id: string
   filename: string
@@ -69,5 +96,10 @@ export async function uploadImage(file: File): Promise<UploadResponse> {
 
 export async function runInference(payload: InferRequest): Promise<InferResponse> {
   const { data } = await api.post<InferResponse>('/infer', payload)
+  return data
+}
+
+export async function runBatchInference(payload: BatchInferRequest): Promise<BatchInferResponse> {
+  const { data } = await api.post<BatchInferResponse>('/infer/batch', payload)
   return data
 }

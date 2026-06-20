@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     # Model cache: LRU max concurrent model instances (each ~1-4 GB VRAM/RAM)
     model_cache_size: int = 2
 
+    # Batch inference: max images per /api/infer/batch request
+    batch_max_files: int = 20
+
     @field_validator("upload_dir", mode="before")
     @classmethod
     def _ensure_upload_dir(cls, v: Path) -> Path:

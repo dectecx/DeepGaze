@@ -8,7 +8,7 @@ import base64
 import io
 import uuid
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import numpy as np
 from PIL import Image
@@ -37,6 +37,12 @@ def make_preview(content: bytes) -> tuple[np.ndarray, str]:
     """Generate preview base64 from file bytes; return (image_array, preview_data_uri)"""
     image = np.array(Image.open(io.BytesIO(content)).convert("RGB"))
     return image, image_to_png_b64(image)
+
+
+def resolve_upload_path(file_id: str) -> Path | None:
+    """Resolve uploaded image path from file_id; return None if not found."""
+    matches = list(settings.upload_dir.glob(f"{file_id}.*"))
+    return matches[0] if matches else None
 
 
 def run_inference_sync(
@@ -103,3 +109,64 @@ def run_inference_sync(
         "width": w,
         "height": h,
     }
+
+
+ProgressCallback = Callable[[int, int, str, str, Optional[str]], None]
+
+
+def run_batch_inference_sync(
+    file_ids: list[str],
+    model_name: str,
+    device: str,
+    resize: Optional[int],
+    pixel_per_dva: float,
+    fixations: list[dict],
+    cached_model=None,
+    overlay_alpha: float = 0.5,
+    progress_cb: ProgressCallback | None = None,
+) -> list[dict]:
+    """Run inference sequentially for multiple file_ids (call inside asyncio.to_thread)."""
+    total = len(file_ids)
+    print(f"[Batch] Processing {total} image(s)...")
+    results: list[dict] = []
+
+    for i, file_id in enumerate(file_ids, 1):
+        path = resolve_upload_path(file_id)
+        label = path.name if path else file_id
+        print(f"[Batch {i}/{total}] Processing: {label}")
+
+        if progress_cb:
+            progress_cb(i, total, file_id, "running", None)
+
+        if path is None:
+            err = "Image not found; please upload again"
+            print(f"  [Skip] {file_id}: {err}")
+            if progress_cb:
+                progress_cb(i, total, file_id, "error", err)
+            results.append({"file_id": file_id, "status": "error", "error": err})
+            continue
+
+        try:
+            item = run_inference_sync(
+                image_path=path,
+                model_name=model_name,
+                device=device,
+                resize=resize,
+                pixel_per_dva=pixel_per_dva,
+                fixations=fixations,
+                cached_model=cached_model,
+                overlay_alpha=overlay_alpha,
+            )
+            if progress_cb:
+                progress_cb(i, total, file_id, "done", None)
+            results.append({"file_id": file_id, "status": "ok", **item})
+        except Exception as e:
+            err = str(e)
+            print(f"  [Skip] {label}: {err}")
+            if progress_cb:
+                progress_cb(i, total, file_id, "error", err)
+            results.append({"file_id": file_id, "status": "error", "error": err})
+
+    ok = sum(1 for r in results if r["status"] == "ok")
+    print(f"[Batch Done] {ok}/{total} succeeded")
+    return results

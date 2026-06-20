@@ -44,3 +44,20 @@ class InferResponse(BaseModel):
     saliency: str = Field(..., description="data:image/png;base64,... saliency overlay result")
     width: int
     height: int
+
+
+class BatchInferResultItem(BaseModel):
+    file_id: str
+    status: str = Field(..., description="'ok' or 'error'")
+    error: Optional[str] = None
+    original: Optional[str] = Field(None, description="Present when status is ok")
+    saliency: Optional[str] = Field(None, description="Present when status is ok")
+    width: Optional[int] = None
+    height: Optional[int] = None
+
+
+class BatchInferResponse(BaseModel):
+    results: list[BatchInferResultItem]
+    completed: int = Field(..., description="Number of successfully processed images")
+    failed: int = Field(..., description="Number of failed or missing images")
+    total: int
