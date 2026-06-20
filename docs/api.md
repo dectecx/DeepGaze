@@ -147,6 +147,7 @@ Run DeepGaze inference and return a saliency map.
   "resize": 1024,
   "pixel_per_dva": 35.0,
   "overlay_alpha": 0.5,
+  "include_raw_saliency": false,
   "fixations": []
 }
 ```
@@ -159,6 +160,7 @@ Run DeepGaze inference and return a saliency map.
 | `resize` | int \| null | `null` | Max pixels on the long edge; null means no resize |
 | `pixel_per_dva` | float | `35.0` | Pixels per degree of visual angle (required for MSDB) |
 | `overlay_alpha` | float | `0.5` | Saliency overlay opacity (0–1) |
+| `include_raw_saliency` | bool | `false` | When true, also return pure jet colormap in `saliency_raw` |
 | `fixations` | `[{x, y}]` | `[]` | Fixation history (used by III model) |
 
 **Response**
@@ -166,10 +168,13 @@ Run DeepGaze inference and return a saliency map.
 {
   "original": "data:image/png;base64,...",
   "saliency": "data:image/png;base64,...",
+  "saliency_raw": "data:image/png;base64,...",
   "width": 1024,
   "height": 768
 }
 ```
+
+`saliency_raw` is present only when `include_raw_saliency` is `true`.
 
 **Error responses**
 | Status code | Description |
@@ -196,6 +201,7 @@ Progress is broadcast via WebSocket (`batch_progress` messages) and inference lo
   "resize": 1024,
   "pixel_per_dva": 35.0,
   "overlay_alpha": 0.5,
+  "include_raw_saliency": false,
   "fixations": []
 }
 ```
@@ -208,6 +214,7 @@ Progress is broadcast via WebSocket (`batch_progress` messages) and inference lo
 | `resize` | int \| null | `null` | Max pixels on the long edge; null means no resize |
 | `pixel_per_dva` | float | `35.0` | Pixels per degree of visual angle (required for MSDB) |
 | `overlay_alpha` | float | `0.5` | Saliency overlay opacity (0–1) |
+| `include_raw_saliency` | bool | `false` | When true, each ok result includes `saliency_raw` |
 | `fixations` | `[{x, y}]` | `[]` | Fixation history (III only; batch mode typically uses image center) |
 
 **Response**

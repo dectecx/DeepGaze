@@ -155,3 +155,25 @@ def density_to_png_b64(image: np.ndarray, log_density: np.ndarray, alpha: float 
     """Saliency overlay on original image → base64 PNG data URI"""
     raw = density_to_png_bytes(image, log_density, alpha=alpha)
     return "data:image/png;base64," + base64.b64encode(raw).decode()
+
+
+def _normalize_saliency(log_density: np.ndarray) -> np.ndarray:
+    saliency = np.exp(log_density)
+    return (saliency - saliency.min()) / (saliency.max() - saliency.min() + 1e-8)
+
+
+def density_to_raw_png_bytes(log_density: np.ndarray) -> bytes:
+    """Pure jet colormap saliency map (no original image overlay) → PNG bytes"""
+    import matplotlib.cm as cm
+
+    norm = _normalize_saliency(log_density)
+    rgb = (cm.jet(norm)[..., :3] * 255).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(rgb).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def density_to_raw_png_b64(log_density: np.ndarray) -> str:
+    """Pure jet colormap saliency map → base64 PNG data URI"""
+    raw = density_to_raw_png_bytes(log_density)
+    return "data:image/png;base64," + base64.b64encode(raw).decode()

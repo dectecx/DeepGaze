@@ -42,6 +42,7 @@ class UploadResponse(BaseModel):
 class InferResponse(BaseModel):
     original: str = Field(..., description="data:image/png;base64,... original image (possibly resized)")
     saliency: str = Field(..., description="data:image/png;base64,... saliency overlay result")
+    saliency_raw: Optional[str] = Field(None, description="Pure jet colormap saliency; present when include_raw_saliency=true")
     width: int
     height: int
 
@@ -52,6 +53,7 @@ class BatchInferResultItem(BaseModel):
     error: Optional[str] = None
     original: Optional[str] = Field(None, description="Present when status is ok")
     saliency: Optional[str] = Field(None, description="Present when status is ok")
+    saliency_raw: Optional[str] = Field(None, description="Pure saliency map when include_raw_saliency=true")
     width: Optional[int] = None
     height: Optional[int] = None
 

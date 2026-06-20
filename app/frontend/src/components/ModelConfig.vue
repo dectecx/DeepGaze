@@ -7,6 +7,7 @@ export interface ModelConfig {
   resize: number | null
   pixel_per_dva: number
   overlay_alpha: number
+  include_raw_saliency: boolean
 }
 
 const props = defineProps<{ modelValue: ModelConfig; hasCuda: boolean }>()
@@ -93,6 +94,19 @@ function applyDva() { set('pixel_per_dva', calculatedDva.value); showCalc.value 
         :value="modelValue.overlay_alpha"
         @input="set('overlay_alpha', parseFloat(($event.target as HTMLInputElement).value))"
       />
+    </div>
+
+    <!-- Raw saliency output -->
+    <div class="field raw-field">
+      <label class="raw-toggle">
+        <input
+          type="checkbox"
+          :checked="modelValue.include_raw_saliency"
+          @change="set('include_raw_saliency', ($event.target as HTMLInputElement).checked)"
+        />
+        <span>Include raw saliency map</span>
+      </label>
+      <p class="field-hint raw-hint">Pure jet colormap without overlay · useful for research export</p>
     </div>
 
     <!-- DVA (MSDB) -->
@@ -234,6 +248,14 @@ function applyDva() { set('pixel_per_dva', calculatedDva.value); showCalc.value 
   width: 100%; height: 4px; cursor: pointer;
   accent-color: var(--accent-violet);
 }
+
+.raw-field { gap: 4px; }
+.raw-toggle {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11.5px; color: var(--text-secondary); cursor: pointer;
+}
+.raw-toggle input { accent-color: var(--accent-violet); }
+.raw-hint { margin-left: 22px; }
 
 /* DVA */
 .dva-row { display: flex; gap: 7px; align-items: center; }

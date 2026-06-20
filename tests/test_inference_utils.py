@@ -88,6 +88,24 @@ def test_density_to_png_b64_wraps_overlay():
     assert uri.startswith("data:image/png;base64,")
 
 
+def test_density_to_raw_png_bytes_returns_jet_colormap():
+    from app.backend.services.inference_utils import density_to_raw_png_bytes
+
+    log_density = np.array([[0.0, 1.0], [2.0, 3.0]], dtype=np.float64)
+    png = density_to_raw_png_bytes(log_density)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    img = np.array(Image.open(io.BytesIO(png)))
+    assert img.shape == (2, 2, 3)
+
+
+def test_density_to_raw_png_b64_returns_data_uri():
+    from app.backend.services.inference_utils import density_to_raw_png_b64
+
+    log_density = np.zeros((4, 4), dtype=np.float64)
+    uri = density_to_raw_png_b64(log_density)
+    assert uri.startswith("data:image/png;base64,")
+
+
 def test_image_to_tensor_shape_and_dtype():
     torch = pytest.importorskip("torch")
     img = np.ones((10, 20, 3), dtype=np.uint8)

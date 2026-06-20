@@ -16,6 +16,7 @@ from PIL import Image
 from app.backend.core.config import settings
 from app.backend.services.inference_utils import (
     density_to_png_b64,
+    density_to_raw_png_b64,
     image_to_png_b64,
     load_image,
     maybe_resize,
@@ -54,6 +55,7 @@ def run_inference_sync(
     fixations: list[dict],
     cached_model=None,
     overlay_alpha: float = 0.5,
+    include_raw_saliency: bool = False,
 ) -> dict:
     """
     Run inference synchronously (call inside asyncio.to_thread).
@@ -103,12 +105,15 @@ def run_inference_sync(
         log_density = run_model(model_name, device, image, centerbias, fixations, pixel_per_dva)
 
     print("[Done] Inference complete; generating saliency map...")
-    return {
+    result = {
         "original": image_to_png_b64(image),
         "saliency": density_to_png_b64(image, log_density, alpha=overlay_alpha),
         "width": w,
         "height": h,
     }
+    if include_raw_saliency:
+        result["saliency_raw"] = density_to_raw_png_b64(log_density)
+    return result
 
 
 ProgressCallback = Callable[[int, int, str, str, Optional[str]], None]
@@ -123,6 +128,7 @@ def run_batch_inference_sync(
     fixations: list[dict],
     cached_model=None,
     overlay_alpha: float = 0.5,
+    include_raw_saliency: bool = False,
     progress_cb: ProgressCallback | None = None,
 ) -> list[dict]:
     """Run inference sequentially for multiple file_ids (call inside asyncio.to_thread)."""
@@ -156,6 +162,7 @@ def run_batch_inference_sync(
                 fixations=fixations,
                 cached_model=cached_model,
                 overlay_alpha=overlay_alpha,
+                include_raw_saliency=include_raw_saliency,
             )
             if progress_cb:
                 progress_cb(i, total, file_id, "done", None)

@@ -22,6 +22,7 @@ export interface InferRequest {
   resize: number | null
   pixel_per_dva: number
   overlay_alpha?: number
+  include_raw_saliency?: boolean
   fixations?: FixationPoint[]
 }
 
@@ -32,6 +33,7 @@ export interface BatchInferRequest {
   resize: number | null
   pixel_per_dva: number
   overlay_alpha?: number
+  include_raw_saliency?: boolean
   fixations?: FixationPoint[]
 }
 
@@ -41,6 +43,7 @@ export interface BatchInferResultItem {
   error?: string
   original?: string
   saliency?: string
+  saliency_raw?: string
   width?: number
   height?: number
 }
@@ -64,6 +67,7 @@ export interface UploadResponse {
 export interface InferResponse {
   original: string  // data:image/png;base64,...
   saliency: string  // data:image/png;base64,...
+  saliency_raw?: string  // pure jet colormap when requested
   width: number
   height: number
 }

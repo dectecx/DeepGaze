@@ -17,7 +17,7 @@ const storagePanel = ref<InstanceType<typeof UploadStoragePanel> | null>(null)
 const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/log`
 const { logs, connected, addLog, clearLogs, onBatchProgress } = useLogSocket(WS_URL)
 
-const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024, pixel_per_dva: 35.0, overlay_alpha: 0.5 })
+const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024, pixel_per_dva: 35.0, overlay_alpha: 0.5, include_raw_saliency: false })
 
 // ── Theme toggle ─────────────────────────────────────────────
 const isDark = ref(true)
@@ -120,9 +120,10 @@ onMounted(async () => {
 })
 
 const fileId = ref(''); const imageSrc = ref(''); const imageW = ref(0); const imageH = ref(0); const imageFilename = ref('')
-const saliencySrc = ref(''); const inferredW = ref(0); const inferredH = ref(0)
+const saliencySrc = ref(''); const saliencyRawSrc = ref(''); const inferredW = ref(0); const inferredH = ref(0)
 const fixations = ref<Fixation[]>([])
-const loading = ref(false); const uploading = ref(false); const isDraggingOver = ref(false); const viewTab = ref<'original' | 'saliency'>('original')
+const loading = ref(false); const uploading = ref(false); const isDraggingOver = ref(false)
+const viewTab = ref<'original' | 'saliency' | 'raw'>('original')
 
 interface UploadedImage {
   file_id: string
@@ -141,8 +142,13 @@ const canInfer = computed(() => {
   if (batchMode.value) return batchUploads.value.length > 0
   return fileId.value !== ''
 })
-const displayW = computed(() => viewTab.value === 'saliency' && inferredW.value ? inferredW.value : imageW.value)
-const displayH = computed(() => viewTab.value === 'saliency' && inferredH.value ? inferredH.value : imageH.value)
+const displayW = computed(() => (viewTab.value !== 'original' && inferredW.value) ? inferredW.value : imageW.value)
+const displayH = computed(() => (viewTab.value !== 'original' && inferredH.value) ? inferredH.value : imageH.value)
+const activeDisplaySrc = computed(() => {
+  if (viewTab.value === 'saliency') return saliencySrc.value
+  if (viewTab.value === 'raw') return saliencyRawSrc.value
+  return ''
+})
 const batchProgressLabel = computed(() => {
   const running = batchResults.value.filter(r => r.status === 'running').length
   const done = batchResults.value.filter(r => r.status === 'ok' || r.status === 'error').length
@@ -152,7 +158,7 @@ const batchProgressLabel = computed(() => {
 
 function resetSingleState() {
   fileId.value = ''; imageSrc.value = ''; imageW.value = 0; imageH.value = 0; imageFilename.value = ''
-  saliencySrc.value = ''; inferredW.value = 0; inferredH.value = 0
+  saliencySrc.value = ''; saliencyRawSrc.value = ''; inferredW.value = 0; inferredH.value = 0
   fixations.value = []; viewTab.value = 'original'
 }
 
@@ -278,7 +284,7 @@ async function runInfer() {
   if (!canInfer.value) return
   if (batchMode.value) return runBatchInfer()
 
-  loading.value = true; saliencySrc.value = ''
+  loading.value = true; saliencySrc.value = ''; saliencyRawSrc.value = ''
   addLog(`[Inference] Starting with model: DeepGaze${config.value.model}`)
   try {
     const data = await runInference({
@@ -288,10 +294,14 @@ async function runInfer() {
       resize: config.value.resize,
       pixel_per_dva: config.value.pixel_per_dva,
       overlay_alpha: config.value.overlay_alpha,
+      include_raw_saliency: config.value.include_raw_saliency,
       fixations: config.value.model === 'III' ? fixations.value : [],
     })
-    saliencySrc.value = data.saliency; inferredW.value = data.width; inferredH.value = data.height
-    viewTab.value = 'saliency'; addLog('[Done] Saliency map generated')
+    saliencySrc.value = data.saliency
+    saliencyRawSrc.value = data.saliency_raw ?? ''
+    inferredW.value = data.width; inferredH.value = data.height
+    viewTab.value = 'saliency'
+    addLog('[Done] Saliency map generated')
   } catch (e: any) { addLog(`[Error] ${e.response?.data?.error ?? e.message}`, 'error')
   } finally { loading.value = false }
 }
@@ -309,6 +319,7 @@ async function runBatchInfer() {
       resize: config.value.resize,
       pixel_per_dva: config.value.pixel_per_dva,
       overlay_alpha: config.value.overlay_alpha,
+      include_raw_saliency: config.value.include_raw_saliency,
       fixations: [],
     })
     for (const item of data.results) {
@@ -331,10 +342,12 @@ async function runBatchInfer() {
 }
 
 function downloadSaliency() {
-  if (!saliencySrc.value) return
+  const src = activeDisplaySrc.value
+  if (!src) return
+  const suffix = viewTab.value === 'raw' ? 'saliency_raw' : 'saliency'
   const a = document.createElement('a')
-  a.href = saliencySrc.value
-  a.download = `${imageFilename.value}_saliency_${config.value.model}.png`
+  a.href = src
+  a.download = `${imageFilename.value}_${suffix}_${config.value.model}.png`
   a.click()
 }
 </script>
@@ -473,9 +486,10 @@ function downloadSaliency() {
         <div v-else-if="imageSrc" class="tab-row">
           <div class="tab-bar">
             <button :class="{ active: viewTab === 'original' }" @click="viewTab = 'original'">Original</button>
-            <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">Saliency Map</button>
+            <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">Overlay</button>
+            <button :class="{ active: viewTab === 'raw' }" :disabled="!saliencyRawSrc" @click="saliencyRawSrc && (viewTab = 'raw')">Raw</button>
           </div>
-          <button v-if="saliencySrc" class="btn-download" title="Download saliency map" @click="downloadSaliency">
+          <button v-if="activeDisplaySrc" class="btn-download" title="Download current view" @click="downloadSaliency">
             <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
               <path d="M7.5 2v7.5M4.5 6.5L7.5 9.5l3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
               <path d="M2.5 11.5v1a1 1 0 001 1h8a1 1 0 001-1v-1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -504,7 +518,7 @@ function downloadSaliency() {
 
         <ImageCanvas v-else
           :image-src="imageSrc"
-          :saliency-src="viewTab === 'saliency' ? saliencySrc : ''"
+          :saliency-src="activeDisplaySrc"
           :width="displayW" :height="displayH"
           :native-width="imageW" :native-height="imageH"
           :model-name="config.model" :fixations="fixations"

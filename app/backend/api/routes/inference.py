@@ -68,6 +68,7 @@ async def infer(
                     fixations=fixations_raw,
                     cached_model=cached_model,
                     overlay_alpha=payload.overlay_alpha,
+                    include_raw_saliency=payload.include_raw_saliency,
                 )
             finally:
                 sys.stdout = orig_stdout
@@ -124,6 +125,7 @@ async def infer_batch(
                     fixations=fixations_raw,
                     cached_model=cached_model,
                     overlay_alpha=payload.overlay_alpha,
+                    include_raw_saliency=payload.include_raw_saliency,
                     progress_cb=progress_cb,
                 )
             finally:
