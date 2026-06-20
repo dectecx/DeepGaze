@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import ImageCanvas from './components/ImageCanvas.vue'
 import type { Fixation } from './components/ImageCanvas.vue'
 import ModelConfig from './components/ModelConfig.vue'
@@ -136,6 +136,17 @@ const fixations = ref<Fixation[]>([])
 const loading = ref(false); const uploading = ref(false); const isDraggingOver = ref(false)
 const viewTab = ref<'original' | 'saliency' | 'raw'>('original')
 
+// Model that the canvas should reflect: the live selection while composing a
+// new inference, or the saved model when viewing a past result. This keeps the
+// read-only fixation overlay tied to each result's own model (FE-12 restore),
+// instead of the current config.model.
+const viewingModel = ref<string>(config.value.model)
+watch(() => config.value.model, (m) => {
+  // Only follow the live selection while composing (no result shown), so III
+  // fixation editing toggles; while a result is displayed keep its own model.
+  if (!saliencySrc.value) viewingModel.value = m
+})
+
 // Image sizing: "fit to view" scales the image to the visible area; otherwise
 // it fills width and the workspace scrolls. Persisted across sessions.
 const fitView = ref(localStorage.getItem('dg-fit-view') !== '0')
@@ -183,6 +194,7 @@ function resetSingleState() {
   fileId.value = ''; imageSrc.value = ''; imageW.value = 0; imageH.value = 0; imageFilename.value = ''
   saliencySrc.value = ''; saliencyRawSrc.value = ''; inferredW.value = 0; inferredH.value = 0
   fixations.value = []; viewTab.value = 'original'
+  viewingModel.value = config.value.model
 }
 
 function resetBatchState() {
@@ -226,6 +238,7 @@ function selectHistory(id: string) {
   inferredW.value = item.width
   inferredH.value = item.height
   fixations.value = [...item.fixations]
+  viewingModel.value = item.model
   viewTab.value = item.saliency ? 'saliency' : 'original'
 }
 
@@ -370,6 +383,7 @@ async function runInfer() {
     saliencySrc.value = data.saliency
     saliencyRawSrc.value = data.saliency_raw ?? ''
     inferredW.value = data.width; inferredH.value = data.height
+    viewingModel.value = config.value.model
     viewTab.value = 'saliency'
     pushHistory({
       filename: imageFilename.value,
@@ -640,7 +654,7 @@ function downloadSaliency() {
           :saliency-src="activeDisplaySrc"
           :width="displayW" :height="displayH"
           :native-width="imageW" :native-height="imageH"
-          :model-name="config.model" :fixations="fixations"
+          :model-name="viewingModel" :fixations="fixations"
           :fit-view="fitView"
           @update:fixations="fixations = $event"
         />
