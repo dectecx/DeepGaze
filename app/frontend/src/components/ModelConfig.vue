@@ -209,7 +209,7 @@ function applyDva() { set('pixel_per_dva', calculatedDva.value); showCalc.value 
 }
 .model-btn:hover { background: var(--bg-elevated); border-color: var(--border-soft); }
 .model-btn.active {
-  background: rgba(var(--m-accent, 59, 130, 246), 0.08);
+  background: color-mix(in srgb, var(--m-accent, #3b82f6) 8%, transparent);
   border-color: color-mix(in srgb, var(--m-accent, #3b82f6) 35%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--m-accent, #3b82f6) 20%, transparent) inset;
 }
