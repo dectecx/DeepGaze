@@ -1,4 +1,4 @@
-"""
+﻿"""
 回應 Schema（Pydantic v2）
 """
 from __future__ import annotations
@@ -30,6 +30,6 @@ class UploadResponse(BaseModel):
 
 class InferResponse(BaseModel):
     original: str = Field(..., description="data:image/png;base64,... 原圖（可能已縮放）")
-    saliency: str = Field(..., description="data:image/png;base64,... 顯著圖疊加結果")
+    saliency: str = Field(..., description="data:image/png;base64,... 眼動預測圖疊加結果")
     width: int
     height: int

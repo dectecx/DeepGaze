@@ -1,4 +1,4 @@
-"""
+﻿"""
 DeepGaze 自訂圖片預測工具
 支援 DeepGazeIIE、DeepGazeIII、DeepGazeMSDB 三種模型
 """
@@ -64,7 +64,7 @@ def save_result(
     fixation_history_x: np.ndarray | None = None,
     fixation_history_y: np.ndarray | None = None,
 ):
-    """儲存原圖與顯著圖對比結果。"""
+    """儲存原圖與眼動預測圖對比結果。"""
     saliency_map = np.exp(log_density)
     saliency_map /= saliency_map.max() + 1e-8  # 正規化到 [0, 1]
 
@@ -83,7 +83,7 @@ def save_result(
 
     axs[1].imshow(image)
     axs[1].imshow(saliency_map, cmap='jet', alpha=0.5)
-    axs[1].set_title('顯著圖疊加', fontproperties='Microsoft JhengHei' if sys.platform == 'win32' else None)
+    axs[1].set_title('眼動預測圖疊加', fontproperties='Microsoft JhengHei' if sys.platform == 'win32' else None)
     axs[1].axis('off')
 
     if has_fixations:

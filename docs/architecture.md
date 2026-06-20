@@ -1,4 +1,4 @@
-# 系統架構
+﻿# 系統架構
 
 ## 整體架構圖
 
@@ -129,7 +129,7 @@ DeepGaze/
         → inference_utils.load_image()
         → inference_utils.prepare_centerbias()
         → 模型前向傳播 → log_density
-        → inference_utils.density_to_png_b64()  顯著圖疊加
+        → inference_utils.density_to_png_b64()  眼動預測圖疊加
     → 回傳 { original, saliency, width, height }
     → 推論 print() 透過 WSLogStream → WebSocket → 前端 LogViewer
 ```

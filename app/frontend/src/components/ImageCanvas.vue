@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 
 export interface Fixation {
@@ -9,7 +9,7 @@ export interface Fixation {
 const props = defineProps<{
   imageSrc: string       // base64 or URL
   saliencySrc?: string   // base64 overlay result
-  width: number          // 當前顯示圖（原始或顯著圖）的尺寸，用於計算 canvas 大小
+  width: number          // 當前顯示圖（原始或眼動預測圖）的尺寸，用於計算 canvas 大小
   height: number
   nativeWidth: number    // 原始圖尺寸（注視點座標所在的座標空間，永不改變）
   nativeHeight: number
@@ -39,7 +39,7 @@ let dragRafId: number | null = null
 
 // ── 座標轉換 ──────────────────────────────────────────────
 // 注視點座標永遠在原始圖（nativeWidth x nativeHeight）的座標空間
-// 無論目前顯示的是原始圖還是尺寸不同的顯著圖，都用比例映射，確保位置正確
+// 無論目前顯示的是原始圖還是尺寸不同的眼動預測圖，都用比例映射，確保位置正確
 
 function canvasToImage(cx: number, cy: number): Fixation {
   const rect = canvasEl.value!.getBoundingClientRect()
@@ -168,7 +168,7 @@ function findNearest(imageX: number, imageY: number, thresholdPx = 18): number {
 // ── 滑鼠事件 ──────────────────────────────────────────────
 function onMouseDown(e: MouseEvent) {
   if (props.modelName !== 'III') return
-  // 顯示顯著圖時為唯讀（注視點僅供疊加顯示，不允許編輯）
+  // 顯示眼動預測圖時為唯讀（注視點僅供疊加顯示，不允許編輯）
   if (props.saliencySrc) return
   const { x, y } = canvasToImage(e.clientX, e.clientY)
 

@@ -1,4 +1,4 @@
-"""
+﻿"""
 共用推論工具
 抽取自 main.py / predict.py / predict_batch.py 的重複邏輯。
 deepgaze_pytorch/ 目錄維持純淨，所有 web 層的輔助函式集中於此。
@@ -123,7 +123,7 @@ def run_model(
 # ── 視覺化 ────────────────────────────────────────────────
 
 def density_to_png_bytes(image: np.ndarray, log_density: np.ndarray) -> bytes:
-    """將顯著圖疊加在原圖上，回傳 PNG bytes"""
+    """將眼動預測圖疊加在原圖上，回傳 PNG bytes"""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -152,6 +152,6 @@ def image_to_png_b64(image: np.ndarray) -> str:
 
 
 def density_to_png_b64(image: np.ndarray, log_density: np.ndarray) -> str:
-    """顯著圖疊加原圖 → base64 PNG data URI"""
+    """眼動預測圖疊加原圖 → base64 PNG data URI"""
     raw = density_to_png_bytes(image, log_density)
     return "data:image/png;base64," + base64.b64encode(raw).decode()

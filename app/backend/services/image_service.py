@@ -1,6 +1,6 @@
-"""
+﻿"""
 圖片服務
-處理上傳、縮放、centerbias 準備、顯著圖合成等圖片相關邏輯。
+處理上傳、縮放、centerbias 準備、眼動預測圖合成等圖片相關邏輯。
 """
 from __future__ import annotations
 
@@ -95,7 +95,7 @@ def run_inference_sync(
     else:
         log_density = run_model(model_name, device, image, centerbias, fixations, pixel_per_dva)
 
-    print("[完成] 推論完成，產生顯著圖中...")
+    print("[完成] 推論完成，產生眼動預測圖中...")
     return {
         "original": image_to_png_b64(image),
         "saliency": density_to_png_b64(image, log_density),

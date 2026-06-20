@@ -1,4 +1,4 @@
-# DeepGaze 視覺顯著性預測工具 — 繁體中文說明
+﻿# DeepGaze 視覺顯著性預測工具 — 繁體中文說明
 
 > 原始專案：[matthias-k/DeepGaze](https://github.com/matthias-k/DeepGaze)
 > 本文件說明如何用**你自己的圖片**執行預測，並解釋各模型的原理。
@@ -32,7 +32,7 @@ pip install -e .
 python predict.py your_image.jpg
 ```
 
-結果會在同目錄產生 `your_image_saliency.png`，包含原圖與顯著圖疊加的對比。
+結果會在同目錄產生 `your_image_saliency.png`，包含原圖與眼動預測圖疊加的對比。
 
 ---
 
@@ -333,7 +333,7 @@ Readout Network
 **Q：沒有 GPU 可以用嗎？**
 > A：可以，加上 `--device cpu` 即可，但速度會慢 10-50 倍。建議使用 DeepGazeI 或 DeepGazeIIE。
 
-**Q：輸出的顯著圖為什麼集中在中央？**
+**Q：輸出的眼動預測圖為什麼集中在中央？**
 > A：這是正常現象。模型是在人類眼動資料上訓練的，而人類確實習慣先看圖片中央（中央偏差）。
 
 **Q：pixel_per_dva 要填多少？**

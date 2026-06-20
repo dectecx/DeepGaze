@@ -1,4 +1,4 @@
-# API 文件
+﻿# API 文件
 
 ## 基礎資訊
 
@@ -65,7 +65,7 @@
 
 ### POST /api/infer
 
-執行 DeepGaze 推論，回傳顯著圖。
+執行 DeepGaze 推論，回傳眼動預測圖。
 
 **請求**（JSON）
 ```json

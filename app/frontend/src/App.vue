@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import ImageCanvas from './components/ImageCanvas.vue'
 import type { Fixation } from './components/ImageCanvas.vue'
@@ -141,7 +141,7 @@ async function runInfer() {
       fixations: config.value.model === 'III' ? fixations.value : [],
     })
     saliencySrc.value = data.saliency; inferredW.value = data.width; inferredH.value = data.height
-    viewTab.value = 'saliency'; addLog('[完成] 顯著圖已產生')
+    viewTab.value = 'saliency'; addLog('[完成] 眼動預測圖已產生')
   } catch (e: any) { addLog(`[錯誤] ${e.response?.data?.error ?? e.message}`, 'error')
   } finally { loading.value = false }
 }
@@ -257,9 +257,9 @@ function downloadSaliency() {
         <div v-if="imageSrc" class="tab-row">
           <div class="tab-bar">
             <button :class="{ active: viewTab === 'original' }" @click="viewTab = 'original'">原始</button>
-            <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">顯著圖</button>
+            <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">眼動預測圖</button>
           </div>
-          <button v-if="saliencySrc" class="btn-download" title="下載顯著圖" @click="downloadSaliency">
+          <button v-if="saliencySrc" class="btn-download" title="下載眼動預測圖" @click="downloadSaliency">
             <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
               <path d="M7.5 2v7.5M4.5 6.5L7.5 9.5l3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
               <path d="M2.5 11.5v1a1 1 0 001 1h8a1 1 0 001-1v-1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>

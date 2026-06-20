@@ -1,4 +1,4 @@
-# AGENTS.md — AI Agent 行為指引
+﻿# AGENTS.md — AI Agent 行為指引
 
 本文件供 Cursor、Claude、ChatGPT 等 AI Agent 參考。
 閱讀本文件後，再參閱 [docs/architecture.md](docs/architecture.md) 了解系統架構。
@@ -9,7 +9,7 @@
 
 **DeepGaze** 是一套視覺顯著性分析 Web 應用，以 [matthias-k/DeepGaze](https://github.com/matthias-k/DeepGaze) 為基礎，新增了：
 - FastAPI 後端（REST API + WebSocket 即時 Log）
-- Vue 3 前端（圖片上傳、顯著圖展示、眼動路徑編輯）
+- Vue 3 前端（圖片上傳、眼動預測圖展示、眼動路徑編輯）
 
 ### 技術棧
 
