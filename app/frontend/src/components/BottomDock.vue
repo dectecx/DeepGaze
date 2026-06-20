@@ -127,8 +127,10 @@ defineExpose({ focusTab })
             <span class="toggle-track"><span class="toggle-thumb"></span></span>
           </label>
           <button class="btn-icon-dock" type="button" title="Clear log" @click.stop="emit('clearLogs')">
-            <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-              <path d="M2 2l7 7M9 2L2 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" aria-hidden="true">
+              <path d="M2.5 3.5h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <path d="M4.2 3.5V2.8a.8.8 0 01.8-.8h1a.8.8 0 01.8.8v.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <path d="M3.2 3.5l.4 5.2a.8.8 0 00.8.7h2.2a.8.8 0 00.8-.7l.4-5.2" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
             </svg>
           </button>
         </template>
