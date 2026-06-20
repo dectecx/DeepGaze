@@ -53,3 +53,36 @@ def test_guarded_allows_configured_concurrency(monkeypatch):
 
     asyncio.run(scenario())
     assert state["max"] == 2
+
+
+def test_batch_releases_slot_between_images(monkeypatch):
+    """A per-image guarded batch must let a single request interleave.
+
+    With capacity 1, a batch that acquired the slot first should release it
+    between images so a queued single request runs before the batch's last
+    image, instead of waiting for the whole batch to finish.
+    """
+    monkeypatch.setattr(inference_route, "_inference_semaphore", asyncio.Semaphore(1))
+    order: list[str] = []
+
+    def _work(label: str):
+        def run():
+            time.sleep(0.02)
+            return label
+        return run
+
+    async def batch():
+        for i in range(4):
+            order.append(await inference_route._run_guarded(_work(f"b{i}")))
+
+    async def single():
+        await asyncio.sleep(0.005)  # let the batch grab the slot first
+        order.append(await inference_route._run_guarded(_work("single")))
+
+    async def scenario():
+        await asyncio.gather(batch(), single())
+
+    asyncio.run(scenario())
+
+    assert "single" in order
+    assert order.index("single") < order.index("b3")

@@ -19,8 +19,8 @@ from app.backend.schemas.responses import (
 )
 from app.backend.services.image_service import (
     resolve_upload_path,
-    run_batch_inference_sync,
     run_inference_sync,
+    run_single_in_batch_sync,
 )
 from app.backend.services.inference_utils import cuda_available
 from app.backend.services.stats import broadcast_stats
@@ -48,47 +48,46 @@ def _require_device(device: str) -> None:
         raise HTTPException(status_code=400, detail=_CUDA_UNAVAILABLE_MSG)
 
 
-async def _run_guarded(fn):
+async def _run_guarded(fn, on_start=None):
     """Run a blocking inference fn in a worker thread under the concurrency cap.
 
     When all slots are taken the request waits; clients are told it is queued.
+    ``on_start`` (optional async callback) runs once the slot is acquired, just
+    before the work starts — used to broadcast the per-image "running" state so
+    a queued batch image is not reported as running while it is still waiting.
     """
     if _inference_semaphore.locked():
         logger.info("[Queue] Inference at capacity; request queued until a slot frees up")
     async with _inference_semaphore:
+        if on_start is not None:
+            await on_start()
         return await asyncio.to_thread(fn)
 
 
-def _make_progress_cb(loop: asyncio.AbstractEventLoop):
-    def progress_cb(
-        current: int,
-        total: int,
-        file_id: str,
-        status: str,
-        error: str | None,
-        result: dict | None = None,
-    ) -> None:
-        payload: dict = {
-            "type": "batch_progress",
-            "current": current,
-            "total": total,
-            "file_id": file_id,
-            "status": status,
-            "error": error,
-        }
-        if result is not None and status == "done":
-            payload["saliency"] = result.get("saliency")
-            payload["original"] = result.get("original")
-            payload["width"] = result.get("width")
-            payload["height"] = result.get("height")
-            if result.get("saliency_raw"):
-                payload["saliency_raw"] = result["saliency_raw"]
-        asyncio.run_coroutine_threadsafe(
-            manager.broadcast(payload),
-            loop,
-        )
-
-    return progress_cb
+async def _broadcast_batch_progress(
+    current: int,
+    total: int,
+    file_id: str,
+    status: str,
+    error: str | None = None,
+    result: dict | None = None,
+) -> None:
+    payload: dict = {
+        "type": "batch_progress",
+        "current": current,
+        "total": total,
+        "file_id": file_id,
+        "status": status,
+        "error": error,
+    }
+    if result is not None and status == "done":
+        payload["saliency"] = result.get("saliency")
+        payload["original"] = result.get("original")
+        payload["width"] = result.get("width")
+        payload["height"] = result.get("height")
+        if result.get("saliency_raw"):
+            payload["saliency_raw"] = result["saliency_raw"]
+    await manager.broadcast(payload)
 
 
 @router.post("/infer", response_model=InferResponse, responses=_ERROR_RESPONSES)
@@ -153,30 +152,48 @@ async def infer_batch(
             ),
         )
 
-    loop = asyncio.get_running_loop()
     fixations_raw = [{"x": f.x, "y": f.y} for f in payload.fixations]
-    progress_cb = _make_progress_cb(loop)
+    total = len(payload.file_ids)
 
     try:
-        def _run():
-            cached_model = cache.get(payload.model, payload.device)
-            return run_batch_inference_sync(
-                file_ids=payload.file_ids,
-                model_name=payload.model,
-                device=payload.device,
-                resize=payload.resize,
-                pixel_per_dva=payload.pixel_per_dva,
-                fixations=fixations_raw,
-                cached_model=cached_model,
-                overlay_alpha=payload.overlay_alpha,
-                include_raw_saliency=payload.include_raw_saliency,
-                progress_cb=progress_cb,
-            )
+        # Fetch (and hold a reference to) the model once so the LRU cache cannot
+        # evict it mid-batch; cache.get is blocking so run it off the event loop.
+        cached_model = await asyncio.to_thread(cache.get, payload.model, payload.device)
+        logger.info(f"[Batch] Processing {total} image(s)...")
 
-        raw = await _run_guarded(_run)
+        raw: list[dict] = []
+        for i, file_id in enumerate(payload.file_ids, 1):
+            def _run(fid: str = file_id, idx: int = i) -> dict:
+                return run_single_in_batch_sync(
+                    file_id=fid,
+                    model_name=payload.model,
+                    device=payload.device,
+                    resize=payload.resize,
+                    pixel_per_dva=payload.pixel_per_dva,
+                    fixations=fixations_raw,
+                    cached_model=cached_model,
+                    index=idx,
+                    total=total,
+                    overlay_alpha=payload.overlay_alpha,
+                    include_raw_saliency=payload.include_raw_saliency,
+                )
+
+            async def _on_start(idx: int = i, fid: str = file_id) -> None:
+                await _broadcast_batch_progress(idx, total, fid, "running")
+
+            # Acquire/release the slot per image so a single /infer can interleave
+            # between images instead of waiting for the whole batch to finish.
+            item = await _run_guarded(_run, _on_start)
+            if item["status"] == "ok":
+                await _broadcast_batch_progress(i, total, file_id, "done", result=item)
+            else:
+                await _broadcast_batch_progress(i, total, file_id, "error", error=item.get("error"))
+            raw.append(item)
+
         results = [BatchInferResultItem(**item) for item in raw]
         completed = sum(1 for r in results if r.status == "ok")
         failed = len(results) - completed
+        logger.info(f"[Batch Done] {completed}/{total} succeeded")
         if completed:
             await stats_store.add_analyses(completed)
             await broadcast_stats()

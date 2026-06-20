@@ -8,7 +8,7 @@ import io
 import logging
 import uuid
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Optional
 
 import numpy as np
 from PIL import Image
@@ -125,64 +125,48 @@ def run_inference_sync(
     return result
 
 
-ProgressCallback = Callable[[int, int, str, str, Optional[str], Optional[dict]], None]
-
-
-def run_batch_inference_sync(
-    file_ids: list[str],
+def run_single_in_batch_sync(
+    file_id: str,
     model_name: str,
     device: str,
     resize: Optional[int],
     pixel_per_dva: float,
     fixations: list[dict],
     cached_model,
+    index: int,
+    total: int,
     overlay_alpha: float = 0.5,
     include_raw_saliency: bool = False,
-    progress_cb: ProgressCallback | None = None,
-) -> list[dict]:
-    """Run inference sequentially for multiple file_ids (call inside asyncio.to_thread)."""
-    total = len(file_ids)
-    logger.info(f"[Batch] Processing {total} image(s)...")
-    results: list[dict] = []
+) -> dict:
+    """Run inference for one image of a batch (call inside asyncio.to_thread).
 
-    for i, file_id in enumerate(file_ids, 1):
-        path = resolve_upload_path(file_id)
-        label = path.name if path else file_id
-        logger.info(f"[Batch {i}/{total}] Processing: {label}")
+    Returns a result dict whose ``status`` is ``"ok"`` or ``"error"``; per-image
+    failures never raise so one bad image cannot abort the rest of the batch.
+    The caller (route) acquires/releases the concurrency slot per image so that
+    a long batch interleaves with single-image requests instead of blocking them.
+    """
+    path = resolve_upload_path(file_id)
+    label = path.name if path else file_id
+    logger.info(f"[Batch {index}/{total}] Processing: {label}")
 
-        if progress_cb:
-            progress_cb(i, total, file_id, "running", None, None)
+    if path is None:
+        logger.info(f"  [Skip] {file_id}: upload removed (cancelled or missing)")
+        return {"file_id": file_id, "status": "error", "error": "Cancelled"}
 
-        if path is None:
-            err = "Cancelled"
-            logger.info(f"  [Skip] {file_id}: upload removed (cancelled or missing)")
-            if progress_cb:
-                progress_cb(i, total, file_id, "error", err, None)
-            results.append({"file_id": file_id, "status": "error", "error": err})
-            continue
-
-        try:
-            item = run_inference_sync(
-                image_path=path,
-                model_name=model_name,
-                device=device,
-                resize=resize,
-                pixel_per_dva=pixel_per_dva,
-                fixations=fixations,
-                cached_model=cached_model,
-                overlay_alpha=overlay_alpha,
-                include_raw_saliency=include_raw_saliency,
-            )
-            if progress_cb:
-                progress_cb(i, total, file_id, "done", None, item)
-            results.append({"file_id": file_id, "status": "ok", **item})
-        except Exception as e:
-            err = str(e)
-            logger.error(f"  [Skip] {label}: {err}")
-            if progress_cb:
-                progress_cb(i, total, file_id, "error", err, None)
-            results.append({"file_id": file_id, "status": "error", "error": err})
-
-    ok = sum(1 for r in results if r["status"] == "ok")
-    logger.info(f"[Batch Done] {ok}/{total} succeeded")
-    return results
+    try:
+        item = run_inference_sync(
+            image_path=path,
+            model_name=model_name,
+            device=device,
+            resize=resize,
+            pixel_per_dva=pixel_per_dva,
+            fixations=fixations,
+            cached_model=cached_model,
+            overlay_alpha=overlay_alpha,
+            include_raw_saliency=include_raw_saliency,
+        )
+        return {"file_id": file_id, "status": "ok", **item}
+    except Exception as e:
+        err = str(e)
+        logger.error(f"  [Skip] {label}: {err}")
+        return {"file_id": file_id, "status": "error", "error": err}
