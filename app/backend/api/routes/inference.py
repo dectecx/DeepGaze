@@ -6,13 +6,17 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from fastapi import APIRouter, Depends
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.backend.api.deps import get_model_cache
 from app.backend.core.config import settings
 from app.backend.schemas.requests import BatchInferRequest, InferRequest
-from app.backend.schemas.responses import BatchInferResponse, BatchInferResultItem, InferResponse
+from app.backend.schemas.responses import (
+    BatchInferResponse,
+    BatchInferResultItem,
+    ErrorResponse,
+    InferResponse,
+)
 from app.backend.services.image_service import run_batch_inference_sync, run_inference_sync
 from app.backend.services.upload_cleanup import max_total_bytes, uploads_stats
 from app.backend.websocket.manager import manager
@@ -20,6 +24,9 @@ from app.backend.websocket.manager import manager
 logger = logging.getLogger("dg.inference")
 
 router = APIRouter()
+
+_ERROR_RESPONSES = {404: {"model": ErrorResponse}, 500: {"model": ErrorResponse}}
+_BATCH_ERROR_RESPONSES = {400: {"model": ErrorResponse}, 500: {"model": ErrorResponse}, 507: {"model": ErrorResponse}}
 
 
 def _make_progress_cb(loop: asyncio.AbstractEventLoop):
@@ -39,15 +46,15 @@ def _make_progress_cb(loop: asyncio.AbstractEventLoop):
     return progress_cb
 
 
-@router.post("/infer", response_model=InferResponse)
+@router.post("/infer", response_model=InferResponse, responses=_ERROR_RESPONSES)
 async def infer(
     payload: InferRequest,
     cache=Depends(get_model_cache),
-) -> InferResponse | JSONResponse:
+) -> InferResponse:
     """Run DeepGaze inference; broadcast inference logs via WebSocket in real time"""
     matches = list(settings.upload_dir.glob(f"{payload.file_id}.*"))
     if not matches:
-        return JSONResponse(status_code=404, content={"error": "Image not found; please upload again"})
+        raise HTTPException(status_code=404, detail="Image not found; please upload again")
 
     fixations_raw = [{"x": f.x, "y": f.y} for f in payload.fixations]
 
@@ -69,33 +76,30 @@ async def infer(
         result = await asyncio.to_thread(_run)
         return InferResponse(**result)
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"[Error] {e}")
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/infer/batch", response_model=BatchInferResponse)
+@router.post("/infer/batch", response_model=BatchInferResponse, responses=_BATCH_ERROR_RESPONSES)
 async def infer_batch(
     payload: BatchInferRequest,
     cache=Depends(get_model_cache),
-) -> BatchInferResponse | JSONResponse:
+) -> BatchInferResponse:
     """Run DeepGaze inference on multiple images sequentially; progress via WebSocket"""
     if len(payload.file_ids) > settings.batch_max_files:
-        return JSONResponse(
-            status_code=400,
-            content={"error": f"At most {settings.batch_max_files} images per batch"},
-        )
+        raise HTTPException(status_code=400, detail=f"At most {settings.batch_max_files} images per batch")
 
     _, upload_bytes = uploads_stats()
     if upload_bytes > max_total_bytes():
-        return JSONResponse(
+        raise HTTPException(
             status_code=507,
-            content={
-                "error": (
-                    f"Upload storage exceeds {settings.upload_max_total_mb} MB limit. "
-                    "Run cleanup before batch inference."
-                ),
-            },
+            detail=(
+                f"Upload storage exceeds {settings.upload_max_total_mb} MB limit. "
+                "Run cleanup before batch inference."
+            ),
         )
 
     loop = asyncio.get_running_loop()
@@ -129,6 +133,8 @@ async def infer_batch(
             total=len(results),
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"[Error] {e}")
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        raise HTTPException(status_code=500, detail=str(e))

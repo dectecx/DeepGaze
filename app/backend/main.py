@@ -10,8 +10,10 @@ from pathlib import Path
 # Add project root to Python path (for deepgaze_pytorch imports)
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.backend.api.routes import health, images, inference
 from app.backend.core.config import settings
@@ -26,6 +28,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """Return all HTTP errors in the unified {"error": ...} shape."""
+    return JSONResponse(status_code=exc.status_code, content={"error": exc.detail})
 
 app.include_router(health.router,     prefix="/api", tags=["system"])
 app.include_router(images.router,     prefix="/api", tags=["images"])

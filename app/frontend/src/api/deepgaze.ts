@@ -93,14 +93,15 @@ export interface CleanupResponse {
 
 // ── Error handling ─────────────────────────────────────────────
 
-interface BackendErrorBody {
-  error?: string
+/** Unified backend error body shape (see backend ErrorResponse schema). */
+export interface ErrorResponse {
+  error: string
 }
 
 /** Extract a human-readable message from an unknown caught error. */
 export function getErrorMessage(e: unknown): string {
   if (axios.isAxiosError(e)) {
-    const body = e.response?.data as BackendErrorBody | undefined
+    const body = e.response?.data as Partial<ErrorResponse> | undefined
     return body?.error ?? e.message
   }
   if (e instanceof Error) return e.message

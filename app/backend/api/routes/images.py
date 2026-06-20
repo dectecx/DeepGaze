@@ -5,12 +5,16 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, File, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.backend.core.config import settings
 from app.backend.schemas.requests import CleanupRequest
-from app.backend.schemas.responses import CleanupResponse, UploadResponse, UploadsStatusResponse
+from app.backend.schemas.responses import (
+    CleanupResponse,
+    ErrorResponse,
+    UploadResponse,
+    UploadsStatusResponse,
+)
 from app.backend.services.image_service import make_preview, save_upload
 from app.backend.services.upload_cleanup import (
     ensure_upload_capacity,
@@ -84,41 +88,44 @@ async def uploads_cleanup(payload: CleanupRequest) -> CleanupResponse:
     )
 
 
-@router.post("/upload", response_model=UploadResponse)
-async def upload_image(file: UploadFile = File(...)) -> UploadResponse | JSONResponse:
+@router.post(
+    "/upload",
+    response_model=UploadResponse,
+    responses={
+        400: {"model": ErrorResponse},
+        413: {"model": ErrorResponse},
+        507: {"model": ErrorResponse},
+    },
+)
+async def upload_image(file: UploadFile = File(...)) -> UploadResponse:
     """Upload image; return file_id and preview base64"""
     limit = max_file_bytes()
 
     # Cheap early reject from the declared part size (when the client provides it)
     if file.size is not None and file.size > limit:
-        return JSONResponse(status_code=413, content={"error": _oversize_error()})
+        raise HTTPException(status_code=413, detail=_oversize_error())
 
     # Authoritative guard: stream-read with a hard cap so a spoofed/missing size
     # cannot exhaust memory or disk before we validate.
     content = await _read_capped(file, limit)
     if content is None:
-        return JSONResponse(status_code=413, content={"error": _oversize_error()})
+        raise HTTPException(status_code=413, detail=_oversize_error())
 
     # Validate the bytes really decode as an image BEFORE writing anything to disk,
     # so invalid content never leaves an orphan file behind.
     try:
         image, preview = await asyncio.to_thread(make_preview, content)
     except Exception:
-        return JSONResponse(
-            status_code=400,
-            content={"error": "Invalid or unsupported image file"},
-        )
+        raise HTTPException(status_code=400, detail="Invalid or unsupported image file")
 
     # Only reserve storage (may evict old files) once we know the upload is valid.
     if not ensure_upload_capacity(len(content)):
-        return JSONResponse(
+        raise HTTPException(
             status_code=507,
-            content={
-                "error": (
-                    f"Upload storage full ({settings.upload_max_total_mb} MB limit). "
-                    "Run cleanup or remove old files."
-                ),
-            },
+            detail=(
+                f"Upload storage full ({settings.upload_max_total_mb} MB limit). "
+                "Run cleanup or remove old files."
+            ),
         )
 
     file_id, dest = await asyncio.to_thread(save_upload, content, file.filename or "upload.png")

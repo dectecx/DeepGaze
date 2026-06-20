@@ -8,6 +8,10 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 
+class ErrorResponse(BaseModel):
+    error: str = Field(..., description="Human-readable error message")
+
+
 class HealthResponse(BaseModel):
     status: str = "ok"
 

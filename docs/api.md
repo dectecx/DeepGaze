@@ -9,6 +9,17 @@
 | Docs UI | `http://localhost:8000/docs` (Swagger) |
 | Alternative docs | `http://localhost:8000/redoc` |
 
+### Error format
+
+All HTTP error responses (4xx/5xx) use a unified body:
+
+```json
+{ "error": "Human-readable message" }
+```
+
+Exception: request validation failures return FastAPI's default 422 body
+(`{ "detail": [...] }`) with field-level information.
+
 ---
 
 ## REST API
