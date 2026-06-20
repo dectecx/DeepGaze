@@ -47,6 +47,7 @@ Set in the `environment` block of `docker-compose.yml`, or copy `app/backend/.en
 | `DEFAULT_MODEL` | `IIE` | Default model for startup warm-up |
 | `DEFAULT_DEVICE` | `cpu` | Inference device (`cpu` / `cuda`) |
 | `MODEL_CACHE_SIZE` | `2` | Maximum number of cached models |
+| `MAX_CONCURRENT_INFERENCES` | `1` | Max inference calls running at once (1 serializes heavy forwards) |
 | `BATCH_MAX_FILES` | `20` | Max images per batch inference request |
 | `UPLOAD_TTL_HOURS` | `24.0` | Auto-delete uploads older than this |
 | `UPLOAD_CLEANUP_INTERVAL_SECONDS` | `3600` | Background cleanup interval |

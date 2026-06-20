@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_DIR = Path(__file__).parent.parent
@@ -35,6 +35,10 @@ class Settings(BaseSettings):
 
     # Model cache: LRU max concurrent model instances (each ~1-4 GB VRAM/RAM)
     model_cache_size: int = 2
+
+    # Max inference calls running at once (heavy model forwards); 1 serializes
+    # them to avoid RAM/VRAM exhaustion under parallel requests.
+    max_concurrent_inferences: int = Field(1, ge=1, description="Max concurrent inference executions")
 
     # Batch inference: max images per /api/infer/batch request
     batch_max_files: int = 20

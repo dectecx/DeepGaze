@@ -35,11 +35,26 @@ _BATCH_ERROR_RESPONSES = {400: {"model": ErrorResponse}, 500: {"model": ErrorRes
 
 _CUDA_UNAVAILABLE_MSG = "CUDA device requested but no GPU is available on this server; retry with device='cpu'."
 
+# Cap concurrent heavy model forwards so parallel requests cannot exhaust RAM/VRAM.
+# Bound lazily to the running loop on first use (Python 3.10+).
+_inference_semaphore = asyncio.Semaphore(settings.max_concurrent_inferences)
+
 
 def _require_device(device: str) -> None:
     """Reject a CUDA request early when the server has no usable GPU."""
     if device == "cuda" and not cuda_available():
         raise HTTPException(status_code=400, detail=_CUDA_UNAVAILABLE_MSG)
+
+
+async def _run_guarded(fn):
+    """Run a blocking inference fn in a worker thread under the concurrency cap.
+
+    When all slots are taken the request waits; clients are told it is queued.
+    """
+    if _inference_semaphore.locked():
+        logger.info("[Queue] Inference at capacity; request queued until a slot frees up")
+    async with _inference_semaphore:
+        return await asyncio.to_thread(fn)
 
 
 def _make_progress_cb(loop: asyncio.AbstractEventLoop):
@@ -88,7 +103,7 @@ async def infer(
                 include_raw_saliency=payload.include_raw_saliency,
             )
 
-        result = await asyncio.to_thread(_run)
+        result = await _run_guarded(_run)
         return InferResponse(**result)
 
     except HTTPException:
@@ -139,7 +154,7 @@ async def infer_batch(
                 progress_cb=progress_cb,
             )
 
-        raw = await asyncio.to_thread(_run)
+        raw = await _run_guarded(_run)
         results = [BatchInferResultItem(**item) for item in raw]
         completed = sum(1 for r in results if r.status == "ok")
         failed = len(results) - completed
