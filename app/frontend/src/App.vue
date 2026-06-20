@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import ImageCanvas from './components/ImageCanvas.vue'
 import type { Fixation } from './components/ImageCanvas.vue'
 import ModelConfig from './components/ModelConfig.vue'
@@ -163,16 +163,15 @@ const fixations = ref<Fixation[]>([])
 const loading = ref(false); const uploading = ref(false); const isDraggingOver = ref(false)
 const viewTab = ref<'original' | 'saliency' | 'raw'>('original')
 
-// Model that the canvas should reflect: the live selection while composing a
-// new inference, or the saved model when viewing a past result. This keeps the
-// read-only fixation overlay tied to each result's own model (FE-12 restore),
-// instead of the current config.model.
-const viewingModel = ref<string>(config.value.model)
-watch(() => config.value.model, (m) => {
-  // Only follow the live selection while composing (no result shown), so III
-  // fixation editing toggles; while a result is displayed keep its own model.
-  if (!saliencySrc.value) viewingModel.value = m
-})
+// Model of the currently displayed result (set whenever a result is shown).
+const resultModel = ref<string>(config.value.model)
+// Model the canvas should reflect. On the Original tab the user is composing or
+// re-editing, so follow the live config.model (this lets III fixation editing
+// turn on when they switch to III). When viewing a result (Overlay/Raw) reflect
+// the model that produced it, so the read-only fixation overlay stays correct.
+const viewingModel = computed(() =>
+  viewTab.value === 'original' ? config.value.model : resultModel.value,
+)
 
 // Image sizing: "fit to view" scales the image to the visible area; otherwise
 // it fills width and the workspace scrolls. Persisted across sessions.
@@ -247,7 +246,7 @@ function resetSingleState() {
   fileId.value = ''; imageSrc.value = ''; imageW.value = 0; imageH.value = 0; imageFilename.value = ''
   saliencySrc.value = ''; saliencyRawSrc.value = ''; inferredW.value = 0; inferredH.value = 0
   fixations.value = []; viewTab.value = 'original'
-  viewingModel.value = config.value.model
+  resultModel.value = config.value.model
 }
 
 
@@ -314,7 +313,7 @@ function showSingleFromBatch(targetFileId: string) {
     viewTab.value = 'original'
   }
   fixations.value = []
-  viewingModel.value = config.value.model
+  resultModel.value = config.value.model
   activeHistoryId.value = null
   workspaceView.value = 'single'
 }
@@ -362,7 +361,7 @@ function selectHistory(id: string) {
   inferredW.value = item.width
   inferredH.value = item.height
   fixations.value = [...item.fixations]
-  viewingModel.value = item.model
+  resultModel.value = item.model
   viewTab.value = item.saliency ? 'saliency' : 'original'
 }
 
