@@ -18,6 +18,12 @@ export function useLogSocket(url: string) {
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let batchProgressHandler: ((p: BatchProgress) => void) | null = null
 
+  // Exponential backoff for reconnects: 1s → 2s → ... capped at 30s.
+  // No hard retry cap so the stream auto-recovers whenever the backend returns.
+  const RECONNECT_BASE_MS = 1000
+  const RECONNECT_MAX_MS = 30000
+  let reconnectDelay = RECONNECT_BASE_MS
+
   function now() {
     return new Date().toLocaleTimeString(undefined, { hour12: false })
   }
@@ -33,10 +39,14 @@ export function useLogSocket(url: string) {
 
   function connect() {
     ws = new WebSocket(url)
-    ws.onopen = () => { connected.value = true }
+    ws.onopen = () => {
+      connected.value = true
+      reconnectDelay = RECONNECT_BASE_MS  // reset backoff after a successful connection
+    }
     ws.onclose = () => {
       connected.value = false
-      retryTimer = setTimeout(connect, 3000)
+      retryTimer = setTimeout(connect, reconnectDelay)
+      reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS)
     }
     ws.onerror = () => { ws?.close() }
     ws.onmessage = (e) => {
