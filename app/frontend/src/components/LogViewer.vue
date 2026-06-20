@@ -48,7 +48,8 @@ function onScroll() {
         <span class="log-hint">{{ collapsed ? 'click to expand' : 'click to collapse' }}</span>
       </div>
       <div class="log-controls">
-        <label class="autoscroll-toggle" title="Auto-scroll" @click.stop>
+        <label class="autoscroll-toggle" title="Auto-scroll to latest log" @click.stop>
+          <span class="autoscroll-label">Auto-scroll</span>
           <input type="checkbox" v-model="autoScroll" />
           <span class="toggle-track"><span class="toggle-thumb"></span></span>
         </label>
@@ -151,7 +152,12 @@ function onScroll() {
 .log-controls { display: flex; align-items: center; gap: 8px; }
 
 /* Auto-scroll toggle */
-.autoscroll-toggle { cursor: pointer; display: flex; align-items: center; }
+.autoscroll-toggle { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.autoscroll-label {
+  font-size: 9.5px; letter-spacing: 0.04em;
+  color: var(--text-muted); user-select: none;
+}
+.autoscroll-toggle:hover .autoscroll-label { color: var(--text-secondary); }
 .autoscroll-toggle input { display: none; }
 .toggle-track {
   width: 26px; height: 13px; border-radius: 7px;
