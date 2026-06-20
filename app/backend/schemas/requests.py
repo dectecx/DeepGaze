@@ -3,9 +3,14 @@ Request schemas (Pydantic v2)
 """
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+
+# Uploaded file ids are server-generated UUID4 strings; constraining the shape
+# here blocks glob wildcards / path traversal before any filesystem lookup.
+_UUID_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+FileId = Annotated[str, StringConstraints(pattern=_UUID_PATTERN)]
 
 
 class FixationPoint(BaseModel):
@@ -25,11 +30,11 @@ class InferParamsBase(BaseModel):
 
 
 class InferRequest(InferParamsBase):
-    file_id: str = Field(..., description="file_id returned by upload endpoint")
+    file_id: FileId = Field(..., description="file_id (UUID) returned by upload endpoint")
 
 
 class BatchInferRequest(InferParamsBase):
-    file_ids: list[str] = Field(..., min_length=1, description="file_ids returned by upload endpoint")
+    file_ids: list[FileId] = Field(..., min_length=1, description="file_ids (UUIDs) returned by upload endpoint")
 
 
 class CleanupRequest(BaseModel):

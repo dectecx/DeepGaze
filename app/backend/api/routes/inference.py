@@ -17,7 +17,11 @@ from app.backend.schemas.responses import (
     ErrorResponse,
     InferResponse,
 )
-from app.backend.services.image_service import run_batch_inference_sync, run_inference_sync
+from app.backend.services.image_service import (
+    resolve_upload_path,
+    run_batch_inference_sync,
+    run_inference_sync,
+)
 from app.backend.services.upload_cleanup import max_total_bytes, uploads_stats
 from app.backend.websocket.manager import manager
 
@@ -52,8 +56,8 @@ async def infer(
     cache=Depends(get_model_cache),
 ) -> InferResponse:
     """Run DeepGaze inference; broadcast inference logs via WebSocket in real time"""
-    matches = list(settings.upload_dir.glob(f"{payload.file_id}.*"))
-    if not matches:
+    image_path = resolve_upload_path(payload.file_id)
+    if image_path is None:
         raise HTTPException(status_code=404, detail="Image not found; please upload again")
 
     fixations_raw = [{"x": f.x, "y": f.y} for f in payload.fixations]
@@ -62,7 +66,7 @@ async def infer(
         def _run():
             cached_model = cache.get(payload.model, payload.device)
             return run_inference_sync(
-                image_path=matches[0],
+                image_path=image_path,
                 model_name=payload.model,
                 device=payload.device,
                 resize=payload.resize,

@@ -43,9 +43,17 @@ def make_preview(content: bytes) -> tuple[np.ndarray, str]:
 
 
 def resolve_upload_path(file_id: str) -> Path | None:
-    """Resolve uploaded image path from file_id; return None if not found."""
-    matches = list(settings.upload_dir.glob(f"{file_id}.*"))
-    return matches[0] if matches else None
+    """Resolve uploaded image path from file_id; return None if not found.
+
+    Defense in depth: only return a match that resolves to a regular file
+    directly inside the upload directory, so a crafted file_id cannot escape it.
+    """
+    upload_dir = settings.upload_dir.resolve()
+    for match in upload_dir.glob(f"{file_id}.*"):
+        resolved = match.resolve()
+        if resolved.parent == upload_dir and resolved.is_file():
+            return resolved
+    return None
 
 
 def run_inference_sync(
