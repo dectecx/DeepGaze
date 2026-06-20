@@ -45,6 +45,7 @@ function onScroll() {
         <div class="log-indicator" :class="{ active: logs.length > 0 }"></div>
         <span class="log-title">LOG</span>
         <span class="log-count">{{ logs.length }}</span>
+        <span class="log-hint">{{ collapsed ? 'click to expand' : 'click to collapse' }}</span>
       </div>
       <div class="log-controls">
         <label class="autoscroll-toggle" title="Auto-scroll" @click.stop>
@@ -113,6 +114,12 @@ function onScroll() {
 .log-header:hover { background: var(--bg-elevated); }
 .log-dock.collapsed .log-header { border-bottom: none; }
 .log-header-left { display: flex; align-items: center; gap: 7px; }
+.log-hint {
+  font-size: 9.5px; letter-spacing: 0.04em;
+  color: var(--text-muted); opacity: 0.6;
+  margin-left: 2px;
+}
+.log-header:hover .log-hint { opacity: 0.85; }
 .log-chevron { color: var(--text-muted); transition: transform 0.2s ease; }
 .log-chevron.collapsed { transform: rotate(-90deg); }
 .log-indicator {
