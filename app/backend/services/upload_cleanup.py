@@ -4,6 +4,7 @@ Upload directory cleanup and storage quota enforcement.
 from __future__ import annotations
 
 import logging
+import stat
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,20 +22,31 @@ class CleanupResult:
     remaining_bytes: int
 
 
-def _list_files(upload_dir: Path | None = None) -> list[Path]:
+def _scan_files(upload_dir: Path | None = None) -> list[tuple[Path, int, float]]:
+    """Return (path, size_bytes, mtime) for each regular file, oldest first.
+
+    Performs a single ``stat()`` per file so callers can iterate in memory
+    without re-listing or re-statting the directory.
+    """
     root = upload_dir or settings.upload_dir
     if not root.is_dir():
         return []
-    return sorted(
-        (p for p in root.iterdir() if p.is_file()),
-        key=lambda p: p.stat().st_mtime,
-    )
+    entries: list[tuple[Path, int, float]] = []
+    for p in root.iterdir():
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode):
+            entries.append((p, st.st_size, st.st_mtime))
+    entries.sort(key=lambda e: e[2])
+    return entries
 
 
 def uploads_stats() -> tuple[int, int]:
     """Return (file_count, total_bytes) for the upload directory."""
-    files = _list_files()
-    return len(files), sum(f.stat().st_size for f in files)
+    files = _scan_files()
+    return len(files), sum(size for _, size, _ in files)
 
 
 def max_total_bytes() -> int:
@@ -55,26 +67,29 @@ def validate_file_size(size: int) -> None:
 
 
 def enforce_size_cap(target_max_bytes: int | None = None) -> tuple[int, int]:
-    """Delete oldest files until total size is at or below target_max_bytes."""
+    """Delete oldest files until total size is at or below target_max_bytes.
+
+    Scans the directory once and iterates in memory, decrementing the running
+    total as files are removed (oldest first).
+    """
     target = target_max_bytes if target_max_bytes is not None else max_total_bytes()
+    files = _scan_files()
+    total = sum(size for _, size, _ in files)
     deleted = 0
     freed = 0
 
-    while True:
-        files = _list_files()
-        total = sum(f.stat().st_size for f in files)
-        if total <= target or not files:
+    for path, size, _ in files:
+        if total <= target:
             break
-        oldest = files[0]
         try:
-            size = oldest.stat().st_size
-            oldest.unlink()
+            path.unlink()
             deleted += 1
             freed += size
-            logger.info(f"[cleanup] Deleted for size cap: {oldest.name}")
+            total -= size
+            logger.info(f"[cleanup] Deleted for size cap: {path.name}")
         except OSError as e:
-            logger.warning(f"[cleanup] Failed to delete {oldest.name}: {e}")
-            break
+            # Keep going: one undeletable file should not block reclaiming space.
+            logger.warning(f"[cleanup] Failed to delete {path.name}: {e}")
 
     return deleted, freed
 
@@ -84,13 +99,12 @@ def cleanup_by_age(max_age_minutes: float) -> tuple[int, int]:
     deleted = 0
     freed = 0
     now = time.time()
-    age_seconds = None if max_age_minutes <= 0 else max_age_minutes * 60
+    cutoff = None if max_age_minutes <= 0 else now - max_age_minutes * 60
 
-    for path in list(_list_files()):
-        if age_seconds is not None and path.stat().st_mtime >= now - age_seconds:
+    for path, size, mtime in _scan_files():
+        if cutoff is not None and mtime >= cutoff:
             continue
         try:
-            size = path.stat().st_size
             path.unlink()
             deleted += 1
             freed += size

@@ -62,6 +62,23 @@ def test_enforce_size_cap_deletes_oldest_first(upload_dir, monkeypatch, write_up
     assert total <= 1024 * 1024
 
 
+def test_enforce_size_cap_deletes_multiple_until_under_target(upload_dir, monkeypatch, write_upload):
+    monkeypatch.setattr(settings, "upload_max_total_mb", 1)
+    write_upload(upload_dir / "a.bin", b"a" * 600_000, age_seconds=300)
+    write_upload(upload_dir / "b.bin", b"b" * 600_000, age_seconds=200)
+    write_upload(upload_dir / "c.bin", b"c" * 600_000, age_seconds=100)
+
+    deleted, freed = enforce_size_cap()
+
+    assert deleted == 2
+    assert freed == 1_200_000
+    assert (upload_dir / "a.bin").exists() is False
+    assert (upload_dir / "b.bin").exists() is False
+    assert (upload_dir / "c.bin").exists() is True
+    _, total = uploads_stats()
+    assert total <= 1024 * 1024
+
+
 def test_ensure_upload_capacity_frees_space(upload_dir, monkeypatch, write_upload):
     monkeypatch.setattr(settings, "upload_max_total_mb", 1)
     write_upload(upload_dir / "old.bin", b"x" * 900_000, age_seconds=3600)
