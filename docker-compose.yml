@@ -1,0 +1,44 @@
+version: "3.9"
+
+services:
+  # ── FastAPI 後端 ───────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    ports:
+      - "8000:8000"
+    volumes:
+      # centerbias 權重（可選，不存在時使用零偏差）
+      - ./centerbias_mit1003.npy:/workspace/centerbias_mit1003.npy:ro
+      # 上傳暫存（持久化）
+      - uploads:/workspace/app/uploads
+    environment:
+      - DEFAULT_DEVICE=cpu    # 改為 cuda 以啟用 GPU
+    # GPU 支援（需要 nvidia-container-toolkit）
+    # 取消下方 deploy 區塊的注解以啟用 GPU：
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # ── Vue 3 前端（開發模式）─────────────────────────────
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./app/frontend:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+    depends_on:
+      - backend
+    environment:
+      - VITE_API_BASE=http://backend:8000
+
+volumes:
+  uploads:

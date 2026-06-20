@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import axios from 'axios'
 import ImageCanvas from './components/ImageCanvas.vue'
 import type { Fixation } from './components/ImageCanvas.vue'
 import ModelConfig from './components/ModelConfig.vue'
 import type { ModelConfig as ModelConfigType } from './components/ModelConfig.vue'
 import LogViewer from './components/LogViewer.vue'
 import { useLogSocket } from './composables/useLogSocket'
+import { getSystemInfo, uploadImage, runInference } from './api/deepgaze'
 
-const API = ''
-
-const { logs, connected, addLog, clearLogs } = useLogSocket('ws://localhost:8000/ws/log')
+const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/log`
+const { logs, connected, addLog, clearLogs } = useLogSocket(WS_URL)
 
 const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024, pixel_per_dva: 35.0 })
 
@@ -100,9 +99,9 @@ const hasCuda = ref(false)
 onMounted(async () => {
   initTheme()
   try {
-    const { data } = await axios.get(`${API}/api/system`)
-    hasCuda.value = data.cuda_available
-    if (data.cuda_available) addLog('[系統] 偵測到 CUDA GPU，可切換至 GPU 加速')
+    const info = await getSystemInfo()
+    hasCuda.value = info.cuda_available
+    if (info.cuda_available) addLog('[系統] 偵測到 CUDA GPU，可切換至 GPU 加速')
     else addLog('[系統] 未偵測到 CUDA GPU，使用 CPU 模式')
   } catch { addLog('[系統] 後端連線中...', 'warn') }
 })
@@ -116,9 +115,9 @@ const displayW = computed(() => viewTab.value === 'saliency' && inferredW.value 
 const displayH = computed(() => viewTab.value === 'saliency' && inferredH.value ? inferredH.value : imageH.value)
 
 async function handleFile(file: File) {
-  const form = new FormData(); form.append('file', file); addLog(`[上傳] ${file.name}`)
+  addLog(`[上傳] ${file.name}`)
   try {
-    const { data } = await axios.post(`${API}/api/upload`, form)
+    const data = await uploadImage(file)
     fileId.value = data.file_id; imageSrc.value = data.preview; imageW.value = data.width
     imageH.value = data.height; imageFilename.value = data.filename
     saliencySrc.value = ''; fixations.value = []; viewTab.value = 'original'
@@ -133,12 +132,14 @@ async function runInfer() {
   loading.value = true; saliencySrc.value = ''
   addLog(`[推論] 開始，模型：DeepGaze${config.value.model}`)
   try {
-    const payload: Record<string, unknown> = {
-      file_id: fileId.value, model: config.value.model, device: config.value.device,
-      resize: config.value.resize, pixel_per_dva: config.value.pixel_per_dva,
-    }
-    if (config.value.model === 'III') payload.fixations = fixations.value
-    const { data } = await axios.post(`${API}/api/infer`, payload)
+    const data = await runInference({
+      file_id: fileId.value,
+      model: config.value.model,
+      device: config.value.device,
+      resize: config.value.resize,
+      pixel_per_dva: config.value.pixel_per_dva,
+      fixations: config.value.model === 'III' ? fixations.value : [],
+    })
     saliencySrc.value = data.saliency; inferredW.value = data.width; inferredH.value = data.height
     viewTab.value = 'saliency'; addLog('[完成] 顯著圖已產生')
   } catch (e: any) { addLog(`[錯誤] ${e.response?.data?.error ?? e.message}`, 'error')

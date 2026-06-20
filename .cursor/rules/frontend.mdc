@@ -1,0 +1,66 @@
+---
+description: Vue 3 + TypeScript 前端編碼規範
+globs: ["app/frontend/src/**/*.{vue,ts}"]
+alwaysApply: true
+---
+
+# Vue 3 前端編碼規範
+
+## API 呼叫規範
+
+所有後端 HTTP 呼叫必須透過 `src/api/deepgaze.ts`，不得在元件中直接使用 axios。
+
+```typescript
+// ✓ 正確：透過 API 層
+import { uploadImage, runInference } from '../api/deepgaze'
+const data = await uploadImage(file)
+
+// ✗ 錯誤：直接使用 axios
+import axios from 'axios'
+const { data } = await axios.post('/api/upload', form)
+```
+
+新增 API 呼叫時，在 `src/api/deepgaze.ts` 新增函式與對應的 TypeScript 型別，再在元件中 import。
+
+## WebSocket 規範
+
+WS URL 使用動態相對路徑，不硬編碼：
+
+```typescript
+// ✓ 正確：動態計算
+const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/log`
+
+// ✗ 錯誤：硬編碼 localhost
+const WS_URL = 'ws://localhost:8000/ws/log'
+```
+
+## 元件規範
+
+- 使用 `<script setup lang="ts">` 語法
+- 業務邏輯抽取到 `composables/` 以 `use` 開頭命名
+- 元件透過 `props` 接收資料，透過 `emit` 向上傳遞事件
+- 型別定義放在 `<script setup>` 或獨立的 `.ts` 型別檔案
+
+## 型別規範
+
+- 所有 API 回應型別定義在 `src/api/deepgaze.ts`
+- 元件間共用的型別定義在元件檔案中 export，或移至 `src/types/`
+- 不使用 `any`，使用 `unknown` 再 narrow
+
+## Composables 規範
+
+```typescript
+// ✓ 正確的 composable 結構
+export function useFeatureName() {
+  const state = ref(...)
+  function action() { ... }
+  onUnmounted(() => { /* 清理 */ })
+  return { state, action }
+}
+```
+
+## 不允許的做法
+
+- 不引入 `HelloWorld.vue`（已移除）
+- 不在 `App.vue` 以外的地方管理全域狀態（考慮 Pinia 如需擴充）
+- 不在元件中直接操作 DOM（使用 Vue ref 和模板指令）

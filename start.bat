@@ -5,7 +5,7 @@ echo  後端 http://localhost:8000
 echo  前端 http://localhost:5173
 echo.
 
-start "DeepGaze Backend" cmd /k "python app\backend\main.py"
+start "DeepGaze Backend" cmd /k "python -m app.backend.main"
 timeout /t 2 /nobreak >nul
 start "DeepGaze Frontend" cmd /k "cd app\frontend && npm run dev"
 

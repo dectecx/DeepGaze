@@ -1,0 +1,74 @@
+---
+description: FastAPI 後端編碼規範
+globs: ["app/backend/**/*.py"]
+alwaysApply: true
+---
+
+# FastAPI 後端編碼規範
+
+## 架構分層原則
+
+```
+main.py           → 只做 router include，< 30 行
+api/routes/       → 只做：驗證請求、呼叫 service、回傳回應
+services/         → 業務邏輯（純 Python，無 FastAPI 依賴）
+schemas/          → Pydantic v2 型別定義
+websocket/        → WebSocket 管理
+core/             → 設定與生命週期
+```
+
+## 路由規範
+
+- 路由函式只負責 I/O 轉換，不含業務邏輯
+- 所有路由必須使用 Pydantic schema（不使用 `dict` 或 `Any`）
+- 路由的 response_model 必須顯式宣告
+
+```python
+# ✓ 正確
+@router.post("/infer", response_model=InferResponse)
+async def infer(payload: InferRequest, cache=Depends(get_model_cache)):
+    result = await asyncio.to_thread(service.run, payload, cache)
+    return InferResponse(**result)
+
+# ✗ 錯誤：payload 類型不明確，回應未定義型別
+@router.post("/infer")
+async def infer(payload: dict):
+    ...
+```
+
+## 服務層規範
+
+- `services/` 中的函式為純 Python，不 import FastAPI
+- 阻塞操作（模型推論、I/O）用 `asyncio.to_thread()` 包裝
+- 共用工具函式放在 `inference_utils.py`，不要重複實作
+
+## Pydantic 規範
+
+- 使用 Pydantic v2 語法（`model_config`, `field_validator`）
+- 不使用 `validator`（v1 語法）
+- 欄位加上 `Field(description=...)` 方便 Swagger 文件
+
+## 設定規範
+
+- 所有設定從 `core/config.py` 的 `settings` 讀取
+- 不在程式碼中硬編碼路徑、port、裝置名稱等
+
+```python
+# ✓ 正確
+from app.backend.core.config import settings
+upload_dir = settings.upload_dir
+
+# ✗ 錯誤
+UPLOAD_DIR = Path("app/uploads")
+```
+
+## 模型快取規範
+
+- 不要在 route handler 中直接建立模型：`DeepGazeIIE(pretrained=True)` ✗
+- 透過 `model_cache.get(model_name, device)` 取得快取模型 ✓
+- `model_cache.get()` 是阻塞呼叫，必須在 `asyncio.to_thread()` 內執行
+
+## Import 規範
+
+- 使用絕對 import：`from app.backend.services.xxx import yyy`
+- 不使用相對 import（`from ..services import yyy`）
