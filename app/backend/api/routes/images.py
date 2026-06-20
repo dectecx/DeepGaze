@@ -5,17 +5,18 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Path, UploadFile
 
 from app.backend.core.config import settings
-from app.backend.schemas.requests import CleanupRequest
+from app.backend.schemas.requests import CleanupRequest, FileId
 from app.backend.schemas.responses import (
     CleanupResponse,
+    DeleteUploadResponse,
     ErrorResponse,
     UploadResponse,
     UploadsStatusResponse,
 )
-from app.backend.services.image_service import make_preview, save_upload
+from app.backend.services.image_service import delete_upload_file, make_preview, save_upload
 from app.backend.services.upload_cleanup import (
     ensure_upload_capacity,
     max_file_bytes,
@@ -86,6 +87,19 @@ async def uploads_cleanup(payload: CleanupRequest) -> CleanupResponse:
         remaining_count=result.remaining_count,
         remaining_bytes=result.remaining_bytes,
     )
+
+
+@router.delete(
+    "/uploads/{file_id}",
+    response_model=DeleteUploadResponse,
+    responses={404: {"model": ErrorResponse}},
+)
+async def delete_upload(file_id: FileId = Path(..., description="file_id (UUID) returned by upload endpoint")) -> DeleteUploadResponse:
+    """Delete a single uploaded image. Pending batch items should call this to cancel before inference runs."""
+    deleted = await asyncio.to_thread(delete_upload_file, file_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Upload not found")
+    return DeleteUploadResponse(file_id=file_id)
 
 
 @router.post(

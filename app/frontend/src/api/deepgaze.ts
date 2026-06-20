@@ -91,6 +91,11 @@ export interface CleanupResponse {
   remaining_bytes: number
 }
 
+export interface DeleteUploadResponse {
+  deleted: boolean
+  file_id: string
+}
+
 // ── Error handling ─────────────────────────────────────────────
 
 /** Unified backend error body shape (see backend ErrorResponse schema). */
@@ -144,5 +149,10 @@ export async function getUploadsStatus(): Promise<UploadsStatus> {
 
 export async function cleanupUploads(maxAgeMinutes: number): Promise<CleanupResponse> {
   const { data } = await api.post<CleanupResponse>('/uploads/cleanup', { max_age_minutes: maxAgeMinutes })
+  return data
+}
+
+export async function deleteUpload(fileId: string): Promise<DeleteUploadResponse> {
+  const { data } = await api.delete<DeleteUploadResponse>(`/uploads/${fileId}`)
   return data
 }

@@ -78,6 +78,15 @@ def resolve_upload_path(file_id: str) -> Path | None:
     return None
 
 
+def delete_upload_file(file_id: str) -> bool:
+    """Delete one uploaded image by file_id. Returns False if not found."""
+    path = resolve_upload_path(file_id)
+    if path is None:
+        return False
+    path.unlink(missing_ok=True)
+    return True
+
+
 def run_inference_sync(
     image_path: Path,
     model_name: str,
@@ -145,8 +154,8 @@ def run_batch_inference_sync(
             progress_cb(i, total, file_id, "running", None, None)
 
         if path is None:
-            err = "Image not found; please upload again"
-            logger.warning(f"  [Skip] {file_id}: {err}")
+            err = "Cancelled"
+            logger.info(f"  [Skip] {file_id}: upload removed (cancelled or missing)")
             if progress_cb:
                 progress_cb(i, total, file_id, "error", err, None)
             results.append({"file_id": file_id, "status": "error", "error": err})

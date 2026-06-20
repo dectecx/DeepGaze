@@ -116,6 +116,22 @@ Query upload directory usage and configured limits.
 
 ---
 
+### DELETE /api/uploads/{file_id}
+
+Delete a single uploaded image by `file_id`. Use this to cancel a **pending** batch item before inference reaches it; if the file is already removed when the batch worker runs, that image is skipped without running the model.
+
+**Response**
+```json
+{ "deleted": true, "file_id": "550e8400-e29b-41d4-a716-446655440000" }
+```
+
+| Code | When |
+|------|------|
+| 404 | Upload not found |
+| 422 | `file_id` is not a valid UUID |
+
+---
+
 ### POST /api/uploads/cleanup
 
 Manually delete uploaded files by age, then enforce the total size cap (oldest first).

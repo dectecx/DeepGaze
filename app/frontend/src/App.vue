@@ -10,7 +10,7 @@ import UploadStoragePanel from './components/UploadStoragePanel.vue'
 import type { InferHistoryItem } from './components/InferenceHistory.vue'
 import BottomDock from './components/BottomDock.vue'
 import { useLogSocket } from './composables/useLogSocket'
-import { getSystemInfo, getUploadsStatus, uploadImage, runInference, runBatchInference, getErrorMessage, type UploadsStatus, type BatchInferResultItem } from './api/deepgaze'
+import { getSystemInfo, getUploadsStatus, uploadImage, runBatchInference, deleteUpload, getErrorMessage, type UploadsStatus, type BatchInferResultItem } from './api/deepgaze'
 
 // Minimal View Transitions API surface (not in older TS DOM lib versions)
 interface ViewTransition {
@@ -163,10 +163,19 @@ interface UploadedImage {
   height: number
 }
 
-const batchMode = ref(false)
 const batchUploads = ref<UploadedImage[]>([])
 const batchResults = ref<BatchResultItem[]>([])
 const batchHistoryPushed = ref(new Set<string>())
+const workspaceView = ref<'single' | 'batch'>('single')
+
+const hasBatchQueue = computed(() => batchResults.value.length > 0)
+const pendingBatchCount = computed(() => batchResults.value.filter(r => r.status === 'pending').length)
+const hasPendingBatch = computed(() => pendingBatchCount.value > 0)
+const runButtonLabel = computed(() => {
+  const n = pendingBatchCount.value
+  if (n <= 1) return 'Run Analysis'
+  return 'Run Batch Analysis'
+})
 
 const HISTORY_MAX = 30
 const history = ref<InferHistoryItem[]>([])
@@ -174,8 +183,7 @@ const activeHistoryId = ref<string | null>(null)
 
 const canInfer = computed(() => {
   if (loading.value || uploading.value) return false
-  if (batchMode.value) return batchUploads.value.length > 0
-  return fileId.value !== ''
+  return hasPendingBatch.value
 })
 const displayW = computed(() => (viewTab.value !== 'original' && inferredW.value) ? inferredW.value : imageW.value)
 const displayH = computed(() => (viewTab.value !== 'original' && inferredH.value) ? inferredH.value : imageH.value)
@@ -187,12 +195,12 @@ const activeDisplaySrc = computed(() => {
 const batchProgressLabel = computed(() => {
   const running = batchResults.value.filter(r => r.status === 'running').length
   const done = batchResults.value.filter(r => r.status === 'ok' || r.status === 'error').length
-  if (!loading.value || !batchMode.value) return ''
+  if (!loading.value || !hasBatchQueue.value) return ''
   return `${done} / ${batchResults.value.length}${running ? ' · processing' : ''}`
 })
 
 const showBatchHistoryHint = computed(() => {
-  if (!batchMode.value || loading.value) return false
+  if (!hasBatchQueue.value || loading.value || workspaceView.value !== 'batch') return false
   const results = batchResults.value
   if (!results.length) return false
   return results.every(r => r.status === 'ok' || r.status === 'error')
@@ -215,10 +223,81 @@ function resetSingleState() {
   viewingModel.value = config.value.model
 }
 
-function resetBatchState() {
-  batchMode.value = false
-  batchUploads.value = []
-  batchResults.value = []
+
+function removeBatchItemLocal(targetFileId: string) {
+  batchResults.value = batchResults.value.filter(r => r.file_id !== targetFileId)
+  batchUploads.value = batchUploads.value.filter(u => u.file_id !== targetFileId)
+  if (!batchResults.value.length) {
+    resetSingleState()
+    workspaceView.value = 'single'
+    return
+  }
+  if (workspaceView.value === 'single' && fileId.value === targetFileId) {
+    showSingleFromBatch(batchResults.value[0].file_id)
+  }
+}
+
+function migrateCurrentSingleToBatch() {
+  if (!fileId.value) return
+  if (batchResults.value.some(r => r.file_id === fileId.value)) return
+
+  const upload: UploadedImage = {
+    file_id: fileId.value,
+    filename: imageFilename.value,
+    preview: imageSrc.value,
+    width: imageW.value,
+    height: imageH.value,
+  }
+  batchUploads.value.push(upload)
+  const analyzed = !!saliencySrc.value
+  batchResults.value.push({
+    file_id: upload.file_id,
+    filename: upload.filename,
+    preview: upload.preview,
+    status: analyzed ? 'ok' : 'pending',
+    saliency: saliencySrc.value || undefined,
+    original: analyzed ? imageSrc.value : undefined,
+    saliency_raw: saliencyRawSrc.value || undefined,
+    width: analyzed ? (inferredW.value || upload.width) : undefined,
+    height: analyzed ? (inferredH.value || upload.height) : undefined,
+  })
+}
+
+function showSingleFromBatch(targetFileId: string) {
+  const upload = batchUploads.value.find(u => u.file_id === targetFileId)
+  const result = batchResults.value.find(r => r.file_id === targetFileId)
+  if (!upload) return
+
+  fileId.value = upload.file_id
+  imageFilename.value = upload.filename
+  imageW.value = result?.width ?? upload.width
+  imageH.value = result?.height ?? upload.height
+  imageSrc.value = result?.original ?? upload.preview
+  if (result?.status === 'ok' && result.saliency) {
+    saliencySrc.value = result.saliency
+    saliencyRawSrc.value = result.saliency_raw ?? ''
+    inferredW.value = result.width ?? upload.width
+    inferredH.value = result.height ?? upload.height
+    viewTab.value = 'saliency'
+  } else {
+    saliencySrc.value = ''
+    saliencyRawSrc.value = ''
+    inferredW.value = 0
+    inferredH.value = 0
+    viewTab.value = 'original'
+  }
+  fixations.value = []
+  viewingModel.value = config.value.model
+  activeHistoryId.value = null
+  workspaceView.value = 'single'
+}
+
+function showBatchView() {
+  workspaceView.value = 'batch'
+}
+
+function openBatchItemSingle(targetFileId: string) {
+  showSingleFromBatch(targetFileId)
 }
 
 function genId(): string {
@@ -246,7 +325,7 @@ function selectHistory(id: string) {
   const item = history.value.find(h => h.id === id)
   if (!item) return
   activeHistoryId.value = id
-  batchMode.value = false
+  workspaceView.value = 'single'
   imageSrc.value = item.original
   imageW.value = item.nativeWidth
   imageH.value = item.nativeHeight
@@ -281,28 +360,38 @@ function applyBatchResultItem(item: BatchInferResultItem) {
     status: item.status === 'ok' ? 'ok' : 'error',
     error: item.error,
     saliency: item.saliency ?? prev.saliency,
+    original: item.original ?? prev.original,
+    saliency_raw: item.saliency_raw ?? prev.saliency_raw,
+    width: item.width ?? prev.width,
+    height: item.height ?? prev.height,
   }
-  if (item.status !== 'ok' || !item.saliency || !item.original) return
-  if (batchHistoryPushed.value.has(item.file_id)) return
-  batchHistoryPushed.value.add(item.file_id)
-  const upload = batchUploads.value.find(u => u.file_id === item.file_id)
-  pushHistory({
-    filename: upload?.filename ?? item.file_id,
-    model: config.value.model,
-    thumbnail: item.saliency,
-    original: item.original,
-    saliency: item.saliency,
-    saliencyRaw: item.saliency_raw ?? '',
-    width: item.width ?? upload?.width ?? 0,
-    height: item.height ?? upload?.height ?? 0,
-    nativeWidth: upload?.width ?? item.width ?? 0,
-    nativeHeight: upload?.height ?? item.height ?? 0,
-    fixations: [],
-  })
+  if (item.status === 'ok' && item.saliency && item.original) {
+    if (!batchHistoryPushed.value.has(item.file_id)) {
+      batchHistoryPushed.value.add(item.file_id)
+      const upload = batchUploads.value.find(u => u.file_id === item.file_id)
+      pushHistory({
+        filename: upload?.filename ?? item.file_id,
+        model: config.value.model,
+        thumbnail: item.saliency,
+        original: item.original,
+        saliency: item.saliency,
+        saliencyRaw: item.saliency_raw ?? '',
+        width: item.width ?? upload?.width ?? 0,
+        height: item.height ?? upload?.height ?? 0,
+        nativeWidth: upload?.width ?? item.width ?? 0,
+        nativeHeight: upload?.height ?? item.height ?? 0,
+        fixations: [],
+      })
+    }
+  }
+  if (workspaceView.value === 'single' && fileId.value === item.file_id && item.status === 'ok') {
+    showSingleFromBatch(item.file_id)
+  }
 }
 
 onBatchProgress((p) => {
-  if (!batchMode.value) return
+  if (!hasBatchQueue.value) return
+  if (!batchResults.value.some(r => r.file_id === p.file_id)) return
   if (p.status === 'running') applyBatchProgress(p.file_id, 'running')
   else if (p.status === 'done') {
     applyBatchResultItem({
@@ -315,7 +404,11 @@ onBatchProgress((p) => {
       height: p.height,
     })
   } else if (p.status === 'error') {
-    applyBatchResultItem({ file_id: p.file_id, status: 'error', error: p.error })
+    if (p.error === 'Cancelled') {
+      removeBatchItemLocal(p.file_id)
+    } else {
+      applyBatchResultItem({ file_id: p.file_id, status: 'error', error: p.error })
+    }
   }
 })
 
@@ -323,8 +416,8 @@ function validateFilesBeforeUpload(files: File[]): string | null {
   const limits = uploadLimits.value
   if (!limits) return null
 
-  if (files.length > limits.batch_max_files) {
-    return `At most ${limits.batch_max_files} images per batch (selected ${files.length})`
+  if (batchResults.value.length + files.length > limits.batch_max_files) {
+    return `At most ${limits.batch_max_files} images per batch (queue ${batchResults.value.length}, selected ${files.length})`
   }
 
   const maxFileBytes = limits.max_file_mb * 1024 * 1024
@@ -359,42 +452,36 @@ async function handleFiles(raw: FileList | File[]) {
   }
 
   uploading.value = true
-  resetSingleState()
-  resetBatchState()
+  migrateCurrentSingleToBatch()
 
   try {
-    const uploaded: UploadedImage[] = []
+    let added = 0
     for (const file of files) {
       addLog(`[Upload] ${file.name}`)
       const data = await uploadImage(file)
-      uploaded.push({
+      batchUploads.value.push({
         file_id: data.file_id,
         filename: data.filename,
         preview: data.preview,
         width: data.width,
         height: data.height,
       })
+      batchResults.value.push({
+        file_id: data.file_id,
+        filename: data.filename,
+        preview: data.preview,
+        status: 'pending' as const,
+      })
+      added++
     }
 
-    if (uploaded.length === 1) {
-      const u = uploaded[0]
-      fileId.value = u.file_id
-      imageSrc.value = u.preview
-      imageW.value = u.width
-      imageH.value = u.height
-      imageFilename.value = u.filename
-      addLog(`[Done] Image loaded: ${u.width}×${u.height}`)
-    } else {
-      batchMode.value = true
-      batchUploads.value = uploaded
-      batchResults.value = uploaded.map(u => ({
-        file_id: u.file_id,
-        filename: u.filename,
-        preview: u.preview,
-        status: 'pending' as const,
-      }))
-      addLog(`[Done] ${uploaded.length} images loaded for batch analysis`)
+    if (loading.value || batchResults.value.length > 1) {
+      workspaceView.value = 'batch'
+    } else if (batchResults.value.length === 1) {
+      showSingleFromBatch(batchResults.value[0].file_id)
     }
+
+    addLog(`[Done] ${added} image(s) added to queue (${batchResults.value.length} total)`)
     await loadUploadLimits()
     storagePanel.value?.refresh()
   } catch (e: unknown) {
@@ -423,53 +510,17 @@ function onDrop(e: DragEvent) {
 
 async function runInfer() {
   if (!canInfer.value) return
-  if (batchMode.value) return runBatchInfer()
-
-  loading.value = true; saliencySrc.value = ''; saliencyRawSrc.value = ''
-  addLog(`[Inference] Starting with model: DeepGaze${config.value.model}`)
-  try {
-    const data = await runInference({
-      file_id: fileId.value,
-      model: config.value.model,
-      device: config.value.device,
-      resize: config.value.resize,
-      pixel_per_dva: config.value.pixel_per_dva,
-      overlay_alpha: config.value.overlay_alpha,
-      include_raw_saliency: config.value.include_raw_saliency,
-      fixations: config.value.model === 'III' ? fixations.value : [],
-    })
-    saliencySrc.value = data.saliency
-    saliencyRawSrc.value = data.saliency_raw ?? ''
-    inferredW.value = data.width; inferredH.value = data.height
-    viewingModel.value = config.value.model
-    viewTab.value = 'saliency'
-    pushHistory({
-      filename: imageFilename.value,
-      model: config.value.model,
-      thumbnail: data.saliency,
-      original: data.original,
-      saliency: data.saliency,
-      saliencyRaw: data.saliency_raw ?? '',
-      width: data.width,
-      height: data.height,
-      nativeWidth: imageW.value,
-      nativeHeight: imageH.value,
-      fixations: config.value.model === 'III' ? [...fixations.value] : [],
-    })
-    addLog('[Done] Saliency map generated')
-  } catch (e: unknown) { addLog(`[Error] ${getErrorMessage(e)}`, 'error')
-  } finally { loading.value = false }
+  return runBatchInfer()
 }
 
 async function runBatchInfer() {
-  if (!batchUploads.value.length) return
+  const pendingIds = batchResults.value.filter(r => r.status === 'pending').map(r => r.file_id)
+  if (!pendingIds.length) return
   loading.value = true
-  batchHistoryPushed.value = new Set()
-  batchResults.value = batchResults.value.map(r => ({ ...r, status: 'pending' as const, error: undefined, saliency: undefined }))
-  addLog(`[Batch] Starting analysis on ${batchUploads.value.length} images · DeepGaze${config.value.model}`)
+  addLog(`[Batch] Starting analysis on ${pendingIds.length} pending image(s) · DeepGaze${config.value.model}`)
   try {
     const data = await runBatchInference({
-      file_ids: batchUploads.value.map(u => u.file_id),
+      file_ids: pendingIds,
       model: config.value.model,
       device: config.value.device,
       resize: config.value.resize,
@@ -490,6 +541,51 @@ async function runBatchInfer() {
 
 function focusHistoryDock() {
   bottomDock.value?.focusTab('history')
+}
+
+async function cancelBatchItem(targetFileId: string) {
+  const item = batchResults.value.find(r => r.file_id === targetFileId)
+  if (!item || item.status !== 'pending') return
+  try {
+    await deleteUpload(targetFileId)
+    removeBatchItemLocal(targetFileId)
+    addLog(`[Cancel] Removed ${item.filename} from queue`)
+    await loadUploadLimits()
+    storagePanel.value?.refresh()
+  } catch (e: unknown) {
+    addLog(`[Error] Cancel failed: ${getErrorMessage(e)}`, 'error')
+  }
+}
+
+async function cancelAllPending() {
+  const pending = batchResults.value.filter(r => r.status === 'pending')
+  if (!pending.length) return
+  for (const item of pending) {
+    try { await deleteUpload(item.file_id) } catch { /* best effort */ }
+  }
+  batchResults.value = batchResults.value.filter(r => r.status !== 'pending')
+  batchUploads.value = batchUploads.value.filter(u => batchResults.value.some(r => r.file_id === u.file_id))
+  if (!batchResults.value.length) {
+    resetSingleState()
+    workspaceView.value = 'single'
+  } else if (workspaceView.value === 'single' && !batchResults.value.some(r => r.file_id === fileId.value)) {
+    showSingleFromBatch(batchResults.value[0].file_id)
+  }
+  addLog(`[Cancel] Removed ${pending.length} pending image(s) from queue`)
+  await loadUploadLimits()
+  storagePanel.value?.refresh()
+}
+
+function clearCompletedBatch() {
+  const before = batchResults.value.length
+  batchResults.value = batchResults.value.filter(r => r.status === 'pending' || r.status === 'running')
+  batchUploads.value = batchUploads.value.filter(u => batchResults.value.some(r => r.file_id === u.file_id))
+  if (!batchResults.value.length) {
+    resetSingleState()
+    workspaceView.value = 'single'
+  }
+  const removed = before - batchResults.value.length
+  if (removed) addLog(`[Batch] Cleared ${removed} completed item(s) from queue`)
 }
 
 function downloadSaliency() {
@@ -545,7 +641,7 @@ function downloadSaliency() {
 
           <!-- Upload -->
           <div class="upload-zone-wrap">
-            <span v-if="!imageSrc && !batchMode" class="batch-info-wrap">
+            <span v-if="!hasBatchQueue" class="batch-info-wrap">
               <button
                 type="button"
                 class="batch-info-btn"
@@ -559,9 +655,9 @@ function downloadSaliency() {
               </button>
               <span role="tooltip" class="batch-info-tooltip">{{ batchInfoTooltip }}</span>
             </span>
-            <div class="upload-zone" :class="{ over: isDraggingOver, filled: !!imageSrc || batchMode }"
+            <div class="upload-zone" :class="{ over: isDraggingOver, filled: hasBatchQueue || !!imageSrc }"
               role="button" tabindex="0"
-              :aria-label="imageSrc || batchMode ? 'Replace image, choose files' : 'Upload image, choose files'"
+              :aria-label="hasBatchQueue || imageSrc ? 'Add more images' : 'Upload image, choose files'"
               @dragover.prevent="isDraggingOver = true"
               @dragleave="isDraggingOver = false"
               @drop.prevent="onDrop"
@@ -569,7 +665,7 @@ function downloadSaliency() {
               @keydown.enter.prevent="triggerFilePicker"
               @keydown.space.prevent="triggerFilePicker">
             <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFileInput" />
-            <template v-if="!imageSrc && !batchMode">
+            <template v-if="!hasBatchQueue">
               <svg class="upload-icon-svg" width="28" height="28" viewBox="0 0 28 28" fill="none">
                 <rect x="3" y="7" width="22" height="16" rx="2" stroke="currentColor" stroke-width="1.1"/>
                 <circle cx="10.5" cy="13.5" r="2.2" stroke="currentColor" stroke-width="1.1"/>
@@ -579,22 +675,14 @@ function downloadSaliency() {
               <p class="up-title">Upload Image(s)</p>
               <p class="up-sub">Drag & drop or click · Ctrl/Shift+click for batch · JPG PNG WEBP</p>
             </template>
-            <template v-else-if="batchMode">
+            <template v-else>
               <svg class="upload-icon-svg" width="28" height="28" viewBox="0 0 28 28" fill="none">
                 <rect x="3" y="7" width="22" height="16" rx="2" stroke="currentColor" stroke-width="1.1"/>
                 <circle cx="10.5" cy="13.5" r="2.2" stroke="currentColor" stroke-width="1.1"/>
                 <path d="M3 19.5l6-5 4.5 4.5 3.5-3.5 7 4.5" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
               </svg>
-              <p class="up-title">Batch · {{ batchUploads.length }} images</p>
-              <p class="up-sub">Click or drop to replace selection</p>
-            </template>
-            <template v-else>
-              <img :src="imageSrc" class="upload-preview" />
-              <div class="upload-info">
-                <p class="up-filename">{{ imageFilename }}</p>
-                <p class="up-sub">{{ imageW }} × {{ imageH }} px</p>
-              </div>
-              <div class="upload-hover-mask">Replace image</div>
+              <p class="up-title">Queue · {{ batchUploads.length }} images</p>
+              <p class="up-sub">{{ pendingBatchCount }} pending · click or drop to add more</p>
             </template>
             </div>
           </div>
@@ -604,7 +692,7 @@ function downloadSaliency() {
 
           <!-- III hint -->
           <transition name="tip">
-            <div v-if="config.model === 'III' && !batchMode" class="scanpath-tip">
+            <div v-if="config.model === 'III' && workspaceView === 'single'" class="scanpath-tip">
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="flex-shrink:0;margin-top:1px">
                 <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.1"/>
                 <path d="M6.5 5.5v3.5M6.5 4v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -618,7 +706,7 @@ function downloadSaliency() {
           </transition>
 
           <transition name="tip">
-            <div v-if="batchMode && config.model === 'III'" class="scanpath-tip batch-tip">
+            <div v-if="hasBatchQueue && config.model === 'III'" class="scanpath-tip batch-tip">
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="flex-shrink:0;margin-top:1px">
                 <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.1"/>
                 <path d="M6.5 5.5v3.5M6.5 4v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -635,7 +723,7 @@ function downloadSaliency() {
             <span v-if="loading || uploading" class="run-spinner"></span>
             <template v-else>
               <svg width="11" height="11" viewBox="0 0 11 11" fill="currentColor"><path d="M2 1.5l7.5 4-7.5 4z"/></svg>
-              {{ batchMode ? 'Run Batch Analysis' : 'Run Analysis' }}
+              {{ runButtonLabel }}
             </template>
           </button>
 
@@ -645,13 +733,31 @@ function downloadSaliency() {
 
       <section class="workspace">
         <div class="workspace-scroll">
-        <template v-if="batchMode">
+        <template v-if="workspaceView === 'batch' && hasBatchQueue">
           <div class="batch-header">
             <div>
               <p class="batch-title">Batch Results</p>
-              <p class="batch-sub">{{ batchUploads.length }} images · DeepGaze{{ config.model }}</p>
+              <p class="batch-sub">{{ batchUploads.length }} in queue · {{ pendingBatchCount }} pending · DeepGaze{{ config.model }}</p>
             </div>
-            <p v-if="batchProgressLabel" class="batch-progress">{{ batchProgressLabel }}</p>
+            <div class="batch-header-actions">
+              <p v-if="batchProgressLabel" class="batch-progress">{{ batchProgressLabel }}</p>
+              <button
+                v-if="pendingBatchCount"
+                type="button"
+                class="btn-batch-action"
+                @click="cancelAllPending"
+              >
+                Cancel all pending
+              </button>
+              <button
+                v-if="batchResults.some(r => r.status === 'ok' || r.status === 'error')"
+                type="button"
+                class="btn-batch-action"
+                @click="clearCompletedBatch"
+              >
+                Clear completed
+              </button>
+            </div>
           </div>
 
           <transition name="tip">
@@ -661,19 +767,36 @@ function downloadSaliency() {
                 <path d="M6.5 5.5v3.5M6.5 4v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
               </svg>
               <p class="batch-history-hint-text">
-                Batch complete — click any thumbnail in the
+                Click a completed card for full view, or open
                 <button type="button" class="batch-history-link" @click="focusHistoryDock">History</button>
-                panel below to view full-size results (newest on the left).
+                below (newest on the left).
               </p>
             </div>
           </transition>
+
+          <BatchResultsGrid
+            :items="batchResults"
+            :model="config.model"
+            @select="openBatchItemSingle"
+            @cancel="cancelBatchItem"
+          />
         </template>
 
-        <div v-else-if="imageSrc" class="tab-row">
+        <template v-else-if="imageSrc">
+        <div class="tab-row">
           <div class="tab-bar">
             <button :class="{ active: viewTab === 'original' }" @click="viewTab = 'original'">Original</button>
             <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">Overlay</button>
             <button :class="{ active: viewTab === 'raw' }" :disabled="!saliencyRawSrc" @click="saliencyRawSrc && (viewTab = 'raw')">Raw</button>
+            <button
+              v-if="hasBatchQueue"
+              type="button"
+              class="tab-batch-link"
+              @click="showBatchView"
+            >
+              Batch Results
+              <span class="tab-batch-count">{{ batchUploads.length }}</span>
+            </button>
           </div>
           <div class="tab-actions">
             <button class="btn-icon" :class="{ active: fitView }" :title="fitView ? 'Fit to view (click to fill width)' : 'Fill width (click to fit to view)'" @click="toggleFitView">
@@ -692,7 +815,18 @@ function downloadSaliency() {
           </div>
         </div>
 
-        <div v-if="!imageSrc && !batchMode" class="empty-state">
+        <ImageCanvas
+          :image-src="imageSrc"
+          :saliency-src="activeDisplaySrc"
+          :width="displayW" :height="displayH"
+          :native-width="imageW" :native-height="imageH"
+          :model-name="viewingModel" :fixations="fixations"
+          :fit-view="fitView"
+          @update:fixations="fixations = $event"
+        />
+        </template>
+
+        <div v-else class="empty-state">
           <div class="empty-eye">
             <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
               <ellipse cx="36" cy="36" rx="30" ry="18" stroke="currentColor" stroke-width="1.6"/>
@@ -708,25 +842,10 @@ function downloadSaliency() {
           </p>
         </div>
 
-        <BatchResultsGrid
-          v-else-if="batchMode"
-          :items="batchResults"
-          :model="config.model"
-        />
-
-        <ImageCanvas v-else
-          :image-src="imageSrc"
-          :saliency-src="activeDisplaySrc"
-          :width="displayW" :height="displayH"
-          :native-width="imageW" :native-height="imageH"
-          :model-name="viewingModel" :fixations="fixations"
-          :fit-view="fitView"
-          @update:fixations="fixations = $event"
-        />
         </div>
 
         <transition name="fade">
-          <div v-if="loading && !batchMode" class="loading-veil">
+          <div v-if="loading && workspaceView === 'single'" class="loading-veil">
             <div class="loading-orb"></div>
             <p class="loading-label">Analyzing</p>
             <p class="loading-sub">Running model inference, please wait</p>
@@ -984,8 +1103,39 @@ function downloadSaliency() {
 }
 
 .batch-header {
-  display: flex; align-items: flex-end; justify-content: space-between;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   margin-bottom: 14px; flex-shrink: 0;
+}
+.batch-header-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+}
+.btn-batch-action {
+  font-size: 10px; padding: 4px 10px; border-radius: var(--radius-sm);
+  background: var(--bg-surface); border: 1px solid var(--border-faint);
+  color: var(--text-muted); cursor: pointer; transition: all 0.2s;
+  font-family: var(--font-body); white-space: nowrap;
+}
+.btn-batch-action:hover {
+  color: var(--text-secondary); border-color: var(--border-soft); background: var(--bg-elevated);
+}
+.tab-batch-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-left: 6px; padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(124,58,237,0.1);
+  border: 1px solid rgba(124,58,237,0.22);
+  color: var(--text-accent);
+  font-size: 11px; font-weight: 500; cursor: pointer;
+  transition: all 0.2s ease;
+}
+.tab-batch-link:hover {
+  background: rgba(124,58,237,0.16);
+  border-color: rgba(124,58,237,0.32);
+}
+.tab-batch-count {
+  font-family: var(--font-mono); font-size: 9px;
+  padding: 1px 5px; border-radius: 8px;
+  background: rgba(255,255,255,0.06); color: var(--text-secondary);
 }
 .batch-title {
   font-family: var(--font-display);

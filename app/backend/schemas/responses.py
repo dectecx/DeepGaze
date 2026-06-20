@@ -83,3 +83,8 @@ class CleanupResponse(BaseModel):
     freed_bytes: int
     remaining_count: int
     remaining_bytes: int
+
+
+class DeleteUploadResponse(BaseModel):
+    deleted: bool = True
+    file_id: str

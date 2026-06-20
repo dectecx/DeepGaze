@@ -6,6 +6,10 @@ export interface BatchResultItem {
   status: 'pending' | 'running' | 'ok' | 'error'
   error?: string
   saliency?: string
+  original?: string
+  saliency_raw?: string
+  width?: number
+  height?: number
 }
 
 const props = defineProps<{
@@ -13,8 +17,17 @@ const props = defineProps<{
   model: string
 }>()
 
+const emit = defineEmits<{
+  select: [fileId: string]
+  cancel: [fileId: string]
+}>()
+
 function displaySrc(item: BatchResultItem) {
   return item.status === 'ok' && item.saliency ? item.saliency : item.preview
+}
+
+function onCardClick(item: BatchResultItem) {
+  if (item.status === 'ok') emit('select', item.file_id)
 }
 
 function downloadItem(item: BatchResultItem) {
@@ -30,10 +43,22 @@ function downloadItem(item: BatchResultItem) {
   <div class="batch-grid">
     <article
       v-for="item in items" :key="item.file_id"
-      class="batch-card" :class="item.status"
+      class="batch-card" :class="[item.status, { clickable: item.status === 'ok' }]"
+      @click="onCardClick(item)"
     >
       <div class="card-image-wrap">
         <img :src="displaySrc(item)" :alt="item.filename" class="card-image" />
+        <button
+          v-if="item.status === 'pending'"
+          type="button"
+          class="btn-card-cancel"
+          title="Cancel (remove from queue)"
+          @click.stop="emit('cancel', item.file_id)"
+        >
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+            <path d="M2 2l6 6M8 2L2 8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+        </button>
         <div v-if="item.status === 'running'" class="card-overlay">
           <span class="card-spinner"></span>
           <span class="card-status-label">Analyzing</span>
@@ -82,6 +107,11 @@ function downloadItem(item: BatchResultItem) {
   flex-direction: column;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
+.batch-card.clickable { cursor: pointer; }
+.batch-card.clickable:hover {
+  border-color: rgba(94,234,212,0.35);
+  box-shadow: 0 0 0 1px rgba(94,234,212,0.08);
+}
 .batch-card.running { border-color: rgba(124,58,237,0.35); }
 .batch-card.ok { border-color: rgba(94,234,212,0.2); }
 .batch-card.error { border-color: rgba(244,63,94,0.25); }
@@ -97,11 +127,28 @@ function downloadItem(item: BatchResultItem) {
   object-fit: cover;
   display: block;
 }
+.btn-card-cancel {
+  position: absolute; top: 6px; right: 6px; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-soft);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+}
+.btn-card-cancel:hover {
+  color: var(--accent-rose);
+  border-color: rgba(244,63,94,0.35);
+  background: rgba(244,63,94,0.12);
+}
 .card-overlay {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   background: var(--scrim);
   backdrop-filter: blur(2px);
+  pointer-events: none;
 }
 .card-overlay.muted { background: var(--scrim-soft); }
 .card-overlay.error { background: var(--scrim-error); }
