@@ -267,6 +267,7 @@ async function runInfer() {
           :image-src="imageSrc"
           :saliency-src="viewTab === 'saliency' ? saliencySrc : ''"
           :width="displayW" :height="displayH"
+          :native-width="imageW" :native-height="imageH"
           :model-name="config.model" :fixations="fixations"
           @update:fixations="fixations = $event"
         />

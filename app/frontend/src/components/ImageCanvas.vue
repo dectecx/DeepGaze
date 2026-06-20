@@ -9,8 +9,10 @@ export interface Fixation {
 const props = defineProps<{
   imageSrc: string       // base64 or URL
   saliencySrc?: string   // base64 overlay result
-  width: number
+  width: number          // 當前顯示圖（原始或顯著圖）的尺寸，用於計算 canvas 大小
   height: number
+  nativeWidth: number    // 原始圖尺寸（注視點座標所在的座標空間，永不改變）
+  nativeHeight: number
   modelName: string
   fixations: Fixation[]
 }>()
@@ -36,16 +38,23 @@ const imgCache = new Map<string, HTMLImageElement>()
 let dragRafId: number | null = null
 
 // ── 座標轉換 ──────────────────────────────────────────────
+// 注視點座標永遠在原始圖（nativeWidth x nativeHeight）的座標空間
+// 無論目前顯示的是原始圖還是尺寸不同的顯著圖，都用比例映射，確保位置正確
+
 function canvasToImage(cx: number, cy: number): Fixation {
   const rect = canvasEl.value!.getBoundingClientRect()
   return {
-    x: Math.round((cx - rect.left) / scale.value),
-    y: Math.round((cy - rect.top) / scale.value),
+    x: Math.round((cx - rect.left) / rect.width * props.nativeWidth),
+    y: Math.round((cy - rect.top) / rect.height * props.nativeHeight),
   }
 }
 
 function imageToCanvas(ix: number, iy: number): { x: number; y: number } {
-  return { x: ix * scale.value, y: iy * scale.value }
+  const canvas = canvasEl.value!
+  return {
+    x: ix / props.nativeWidth * canvas.width,
+    y: iy / props.nativeHeight * canvas.height,
+  }
 }
 
 // ── 計算縮放比例 ──────────────────────────────────────────
@@ -141,9 +150,14 @@ watch([() => props.imageSrc, () => props.saliencySrc, () => props.fixations, sca
 watch([() => props.width, () => props.height], () => { computeScale(); draw() })
 
 // ── 找最近的點（用於拖曳/刪除） ───────────────────────────
-function findNearest(imageX: number, imageY: number, threshold = 18): number {
+function findNearest(imageX: number, imageY: number, thresholdPx = 18): number {
+  const canvas = canvasEl.value
+  // 將螢幕像素門檻換算成原始圖座標空間的距離
+  const thresholdNative = canvas
+    ? thresholdPx * props.nativeWidth / canvas.width
+    : thresholdPx
   let best = -1
-  let bestDist = threshold / scale.value
+  let bestDist = thresholdNative
   props.fixations.forEach((pt, i) => {
     const d = Math.hypot(pt.x - imageX, pt.y - imageY)
     if (d < bestDist) { bestDist = d; best = i }
@@ -154,6 +168,8 @@ function findNearest(imageX: number, imageY: number, threshold = 18): number {
 // ── 滑鼠事件 ──────────────────────────────────────────────
 function onMouseDown(e: MouseEvent) {
   if (props.modelName !== 'III') return
+  // 顯示顯著圖時為唯讀（注視點僅供疊加顯示，不允許編輯）
+  if (props.saliencySrc) return
   const { x, y } = canvasToImage(e.clientX, e.clientY)
 
   if (e.button === 2) {
@@ -204,6 +220,7 @@ function onContextMenu(e: MouseEvent) {
 // ── 觸控支援 ──────────────────────────────────────────────
 function onTouchStart(e: TouchEvent) {
   if (props.modelName !== 'III' || e.touches.length !== 1) return
+  if (props.saliencySrc) return
   const t = e.touches[0]
   const { x, y } = canvasToImage(t.clientX, t.clientY)
   const idx = findNearest(x, y)
@@ -254,7 +271,7 @@ onUnmounted(() => resizeObserver.disconnect())
   <div ref="containerEl" class="canvas-container">
     <canvas
       ref="canvasEl"
-      :style="{ cursor: modelName === 'III' ? 'crosshair' : 'default' }"
+      :style="{ cursor: modelName === 'III' && !saliencySrc ? 'crosshair' : 'default' }"
       @mousedown="onMouseDown"
       @mousemove="onMouseMove"
       @mouseup="onMouseUp"
@@ -268,12 +285,15 @@ onUnmounted(() => resizeObserver.disconnect())
     <div v-if="modelName === 'III' && !saliencySrc" class="canvas-hint">
       左鍵點擊新增注視點 ・ 右鍵刪除 ・ 拖曳移動
     </div>
+    <div v-if="modelName === 'III' && saliencySrc && fixations.length > 0" class="canvas-hint canvas-hint--readonly">
+      注視點疊加顯示中（如需編輯請切換至「原始」視圖）
+    </div>
 
     <div v-if="modelName === 'III' && fixations.length > 0" class="fixation-list">
       <span v-for="(pt, i) in fixations" :key="i" class="fixation-tag">
         {{ i + 1 }}: ({{ pt.x }}, {{ pt.y }})
       </span>
-      <button class="btn-clear" @click="emit('update:fixations', [])">清除全部</button>
+      <button v-if="!saliencySrc" class="btn-clear" @click="emit('update:fixations', [])">清除全部</button>
     </div>
   </div>
 </template>
@@ -298,6 +318,11 @@ canvas { display: block; width: 100%; height: auto; }
   pointer-events: none; white-space: nowrap;
   border: 1px solid var(--border-faint);
   letter-spacing: 0.04em;
+}
+.canvas-hint--readonly {
+  color: rgba(167,139,250,0.7);
+  border-color: rgba(167,139,250,0.2);
+  background: rgba(7,7,13,0.85);
 }
 .fixation-list {
   display: flex; flex-wrap: wrap; gap: 4px;
