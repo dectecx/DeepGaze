@@ -53,6 +53,10 @@ class ConnectionManager:
         self._queue_maxsize = queue_maxsize
         self._send_timeout = send_timeout
 
+    def online_count(self) -> int:
+        """Number of currently connected clients (best-effort, lock-free read)."""
+        return len(self._conns)
+
     async def connect(self, ws: WebSocket) -> None:
         await ws.accept()
         conn = _Connection(ws, self._queue_maxsize)

@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.backend.api.routes import health, images, inference
+from app.backend.api.routes import health, images, inference, stats
 from app.backend.core.config import settings
 from app.backend.core.lifespan import lifespan
 from app.backend.websocket.log_stream import router as ws_router
@@ -38,6 +38,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
 app.include_router(health.router,     prefix="/api", tags=["system"])
 app.include_router(images.router,     prefix="/api", tags=["images"])
 app.include_router(inference.router,  prefix="/api", tags=["inference"])
+app.include_router(stats.router,      prefix="/api", tags=["stats"])
 app.include_router(ws_router,                        tags=["websocket"])
 
 if __name__ == "__main__":

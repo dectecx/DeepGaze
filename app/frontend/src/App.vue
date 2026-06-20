@@ -10,7 +10,7 @@ import UploadStoragePanel from './components/UploadStoragePanel.vue'
 import type { InferHistoryItem } from './components/InferenceHistory.vue'
 import BottomDock from './components/BottomDock.vue'
 import { useLogSocket } from './composables/useLogSocket'
-import { getSystemInfo, getUploadsStatus, uploadImage, runBatchInference, deleteUpload, getErrorMessage, type UploadsStatus, type BatchInferResultItem } from './api/deepgaze'
+import { getSystemInfo, getUploadsStatus, uploadImage, runBatchInference, deleteUpload, getStats, recordVisit, getErrorMessage, type UploadsStatus, type BatchInferResultItem, type Stats } from './api/deepgaze'
 
 // Minimal View Transitions API surface (not in older TS DOM lib versions)
 interface ViewTransition {
@@ -26,7 +26,33 @@ const storagePanel = ref<InstanceType<typeof UploadStoragePanel> | null>(null)
 const bottomDock = ref<InstanceType<typeof BottomDock> | null>(null)
 
 const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/log`
-const { logs, connected, addLog, clearLogs, onBatchProgress, onUploadsChanged } = useLogSocket(WS_URL)
+const { logs, connected, addLog, clearLogs, onBatchProgress, onUploadsChanged, onStats } = useLogSocket(WS_URL)
+
+// ── Usage stats (online / cumulative visits / cumulative analyses) ──
+const stats = ref<Stats>({ online: 0, total_visits: 0, total_analyses: 0 })
+onStats((s) => { stats.value = s })
+
+// A visit counts at most once per 4h per browser: returning to the same tab
+// hours later (or after closing/reopening) re-counts, but reloads do not.
+const VISIT_DEDUP_MS = 4 * 60 * 60 * 1000
+const VISIT_KEY = 'dg-last-visit'
+
+async function recordVisitIfNeeded() {
+  let last = 0
+  try { last = Number(localStorage.getItem(VISIT_KEY)) || 0 } catch { /* ignore */ }
+  const now = Date.now()
+  try {
+    if (!last || now - last >= VISIT_DEDUP_MS) {
+      stats.value = await recordVisit()
+      try { localStorage.setItem(VISIT_KEY, String(now)) } catch { /* ignore */ }
+    } else {
+      stats.value = await getStats()
+    }
+  } catch { /* backend may be starting; WS stats will catch up */ }
+}
+
+const statVisits = computed(() => stats.value.total_visits.toLocaleString())
+const statAnalyses = computed(() => stats.value.total_analyses.toLocaleString())
 
 const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024, pixel_per_dva: 35.0, overlay_alpha: 0.5, include_raw_saliency: false })
 
@@ -121,6 +147,7 @@ async function loadUploadLimits() {
 
 onMounted(async () => {
   initTheme()
+  recordVisitIfNeeded()
   await loadUploadLimits()
   try {
     const info = await getSystemInfo()
@@ -643,6 +670,28 @@ function downloadSaliency() {
             </svg>
           </transition>
         </button>
+        <div class="stat-pills">
+          <span class="stat-pill online" title="People online now">
+            <span class="stat-live-dot"></span>
+            <span class="stat-num">{{ stats.online }}</span>
+            <span class="stat-cap">online</span>
+          </span>
+          <span class="stat-pill" :title="`${statVisits} total visits`">
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M1 7s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z" stroke="currentColor" stroke-width="1.1"/>
+              <circle cx="7" cy="7" r="1.7" stroke="currentColor" stroke-width="1.1"/>
+            </svg>
+            <span class="stat-num">{{ statVisits }}</span>
+          </span>
+          <span class="stat-pill" :title="`${statAnalyses} images analyzed`">
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <rect x="1.5" y="2.5" width="11" height="9" rx="1.3" stroke="currentColor" stroke-width="1.1"/>
+              <path d="M2 9.5l3-2.6 2.3 2 2.2-1.6 2.3 2" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+              <circle cx="5" cy="5.2" r="0.9" fill="currentColor"/>
+            </svg>
+            <span class="stat-num">{{ statAnalyses }}</span>
+          </span>
+        </div>
         <div class="ws-badge" :class="connected ? 'on' : 'off'">
           <span class="ws-dot"></span>
           <span>{{ connected ? 'Connected' : 'Offline' }}</span>
@@ -924,6 +973,29 @@ function downloadSaliency() {
 }
 .theme-toggle:hover { background: var(--bg-elevated); color: var(--text-primary); border-color: var(--border-soft); }
 .theme-toggle svg { overflow: visible; }
+
+.stat-pills { display: flex; align-items: center; gap: 6px; }
+.stat-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 10.5px;
+  padding: 3px 9px; border-radius: 20px;
+  border: 1px solid var(--border-faint);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+.stat-pill svg { color: var(--text-muted); flex-shrink: 0; }
+.stat-num { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.stat-cap {
+  font-size: 9px; color: var(--text-muted);
+  letter-spacing: 0.06em; text-transform: uppercase;
+}
+.stat-pill.online { color: var(--accent-teal); border-color: rgba(94,234,212,0.2); }
+.stat-live-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent-teal);
+  box-shadow: 0 0 4px rgba(94,234,212,0.6);
+  animation: pulse-dot 2.5s ease-in-out infinite;
+}
 
 .ws-badge {
   display: flex; align-items: center; gap: 6px;

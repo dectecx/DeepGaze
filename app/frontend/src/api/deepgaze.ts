@@ -157,3 +157,19 @@ export async function deleteUpload(fileId: string): Promise<DeleteUploadResponse
   const { data } = await api.delete<DeleteUploadResponse>(`/uploads/${fileId}`)
   return data
 }
+
+export interface Stats {
+  online: number
+  total_visits: number
+  total_analyses: number
+}
+
+export async function getStats(): Promise<Stats> {
+  const { data } = await api.get<Stats>('/stats')
+  return data
+}
+
+export async function recordVisit(): Promise<Stats> {
+  const { data } = await api.post<Stats>('/stats/visit')
+  return data
+}

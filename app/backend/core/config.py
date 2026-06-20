@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     root_dir: Path = _ROOT
     upload_dir: Path = _ROOT / "app" / "uploads"
     centerbias_path: Path = _ROOT / "centerbias_mit1003.npy"
+    # Persistent usage counters (cumulative visits + analyses)
+    stats_file: Path = _ROOT / "app" / "data" / "stats.json"
 
     # CORS: allow frontend dev server in development; set explicit origins in production
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]

@@ -163,6 +163,37 @@ Configurable via environment variables / `app/backend/.env` (pydantic-settings):
 
 ---
 
+### GET /api/stats
+
+Current online count plus cumulative usage counters.
+
+**Response**
+```json
+{
+  "online": 3,
+  "total_visits": 142,
+  "total_analyses": 587
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `online` | Clients currently connected to `/ws/log` (in-memory, not persisted) |
+| `total_visits` | Cumulative page visits (client dedupes within a 4h window per browser) |
+| `total_analyses` | Cumulative images analyzed (single `+1`, batch `+completed`) |
+
+Counters persist in `app/data/stats.json` (JSON + atomic write, guarded by an `asyncio.Lock`). This is correct for a single uvicorn worker; multiple worker processes would need a shared store (SQLite/Redis). Any change to a counter or the online count is broadcast as a `stats` WebSocket message.
+
+---
+
+### POST /api/stats/visit
+
+Record one page visit and broadcast the updated stats. The client only calls this when more than 4h has elapsed since its last counted visit (tracked in `localStorage`), so reloads do not inflate the count.
+
+**Response**: same shape as `GET /api/stats`.
+
+---
+
 ### POST /api/infer
 
 Run DeepGaze inference and return a saliency map.
@@ -341,6 +372,18 @@ When `status` is `done`, the message also includes the per-image inference resul
 ```
 
 The upload directory is shared across sessions, so this message lets every connected client refresh its storage usage in real time (and surface a log when another session runs a cleanup). `reason` is one of `upload`, `delete`, `cleanup`; `deleted_count` and `freed_bytes` are present only for `cleanup`.
+
+**Stats message** (on connect/disconnect, a recorded visit, or a completed analysis)
+```json
+{
+  "type": "stats",
+  "online": 3,
+  "total_visits": 142,
+  "total_analyses": 587
+}
+```
+
+Lets every client live-update the topbar online/visits/analyses indicators without polling. See `GET /api/stats` for field semantics.
 
 ---
 

@@ -9,6 +9,15 @@ from typing import Callable
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def isolate_stats_file(tmp_path, monkeypatch):
+    """Redirect the persistent stats counter to a tmp file for every test."""
+    from app.backend.services.stats_store import stats_store
+
+    monkeypatch.setattr(stats_store, "_path", tmp_path / "stats.json")
+    return stats_store
+
+
 @pytest.fixture
 def upload_dir(tmp_path, monkeypatch):
     """Isolated upload directory with test-friendly size limits."""

@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from app.backend.core.config import settings
 from app.backend.core.logging_config import setup_logging
 from app.backend.services.model_cache import model_cache
+from app.backend.services.stats_store import stats_store
 from app.backend.services.upload_cleanup import run_cleanup
 
 logger = logging.getLogger("dg.lifespan")
@@ -24,6 +25,7 @@ async def lifespan(app: FastAPI):
     setup_logging(asyncio.get_running_loop())
     logger.info("[Startup] Initializing DeepGaze Web API...")
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    await stats_store.load()
 
     # ensure_future schedules on the running loop and works across uvicorn versions.
     # Both tasks are tracked so they can be cancelled cleanly on shutdown.

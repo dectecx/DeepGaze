@@ -23,6 +23,8 @@ from app.backend.services.image_service import (
     run_inference_sync,
 )
 from app.backend.services.inference_utils import cuda_available
+from app.backend.services.stats import broadcast_stats
+from app.backend.services.stats_store import stats_store
 from app.backend.services.upload_cleanup import max_total_bytes, uploads_stats
 from app.backend.websocket.manager import manager
 
@@ -119,6 +121,8 @@ async def infer(
             )
 
         result = await _run_guarded(_run)
+        await stats_store.add_analyses(1)
+        await broadcast_stats()
         return InferResponse(**result)
 
     except HTTPException:
@@ -173,6 +177,9 @@ async def infer_batch(
         results = [BatchInferResultItem(**item) for item in raw]
         completed = sum(1 for r in results if r.status == "ok")
         failed = len(results) - completed
+        if completed:
+            await stats_store.add_analyses(completed)
+            await broadcast_stats()
         return BatchInferResponse(
             results=results,
             completed=completed,

@@ -22,6 +22,12 @@ export interface UploadsChanged {
   freed_bytes?: number
 }
 
+export interface StatsPayload {
+  online: number
+  total_visits: number
+  total_analyses: number
+}
+
 const MAX_LOGS = 500
 
 export function useLogSocket(url: string) {
@@ -31,6 +37,7 @@ export function useLogSocket(url: string) {
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let batchProgressHandler: ((p: BatchProgress) => void) | null = null
   let uploadsChangedHandler: ((p: UploadsChanged) => void) | null = null
+  let statsHandler: ((s: StatsPayload) => void) | null = null
 
   // Exponential backoff for reconnects: 1s → 2s → ... capped at 30s.
   // No hard retry cap so the stream auto-recovers whenever the backend returns.
@@ -53,6 +60,10 @@ export function useLogSocket(url: string) {
 
   function onUploadsChanged(handler: (p: UploadsChanged) => void) {
     uploadsChangedHandler = handler
+  }
+
+  function onStats(handler: (s: StatsPayload) => void) {
+    statsHandler = handler
   }
 
   function connect() {
@@ -94,6 +105,13 @@ export function useLogSocket(url: string) {
             freed_bytes: msg.freed_bytes,
           })
         }
+        else if (msg.type === 'stats') {
+          statsHandler?.({
+            online: msg.online,
+            total_visits: msg.total_visits,
+            total_analyses: msg.total_analyses,
+          })
+        }
       } catch { /* ignore */ }
     }
   }
@@ -107,5 +125,5 @@ export function useLogSocket(url: string) {
     ws?.close()
   })
 
-  return { logs, connected, addLog, clearLogs, onBatchProgress, onUploadsChanged }
+  return { logs, connected, addLog, clearLogs, onBatchProgress, onUploadsChanged, onStats }
 }
