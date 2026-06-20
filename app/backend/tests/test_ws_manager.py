@@ -1,9 +1,9 @@
-"""Tests for the WebSocket ConnectionManager broadcast/concurrency behavior."""
+"""Tests for the WebSocket ConnectionManager (per-client queued, serialized sends)."""
 from __future__ import annotations
 
 import asyncio
 
-from app.backend.websocket.manager import ConnectionManager
+from app.backend.websocket.manager import ConnectionManager, _Connection
 
 
 class FakeWS:
@@ -16,52 +16,66 @@ class FakeWS:
         self.accepted = True
 
     async def send_json(self, message: dict) -> None:
-        await asyncio.sleep(0)  # force a yield so interleaving is exercised
         if self.fail:
             raise RuntimeError("send failed")
         self.sent.append(message)
 
 
-def test_broadcast_delivers_to_all_and_drops_failed():
+def test_broadcast_delivers_to_all():
+    async def scenario():
+        m = ConnectionManager()
+        a, b = FakeWS(), FakeWS()
+        await m.connect(a)
+        await m.connect(b)
+        await m.broadcast({"x": 1})
+        await asyncio.sleep(0.02)  # let writer tasks drain their queues
+        await m.disconnect(a)
+        await m.disconnect(b)
+        return a, b
+
+    a, b = asyncio.run(scenario())
+    assert a.sent == [{"x": 1}]
+    assert b.sent == [{"x": 1}]
+
+
+def test_failed_send_drops_client():
     async def scenario():
         m = ConnectionManager()
         good, bad = FakeWS(), FakeWS(fail=True)
         await m.connect(good)
         await m.connect(bad)
         await m.broadcast({"x": 1})
-        return m, good, bad
+        await asyncio.sleep(0.02)
+        membership = (good in m._conns, bad in m._conns)
+        await m.disconnect(good)
+        return good, membership
 
-    m, good, bad = asyncio.run(scenario())
+    good, membership = asyncio.run(scenario())
     assert good.sent == [{"x": 1}]
-    assert good in m.active
-    assert bad not in m.active
+    assert membership == (True, False)
 
 
-def test_connect_during_broadcast_is_serialized():
-    async def scenario():
-        m = ConnectionManager()
-        existing = FakeWS()
-        await m.connect(existing)
-        newcomer = FakeWS()
-        # Broadcast yields inside send_json; the concurrent connect must wait
-        # on the lock rather than mutating active mid-iteration.
-        await asyncio.gather(m.broadcast({"n": 1}), m.connect(newcomer))
-        return m, existing, newcomer
-
-    m, existing, newcomer = asyncio.run(scenario())
-    assert {"n": 1} in existing.sent
-    assert newcomer in m.active
-    assert newcomer.accepted is True
-
-
-def test_disconnect_removes_connection():
+def test_disconnect_removes_and_stops_writer():
     async def scenario():
         m = ConnectionManager()
         ws = FakeWS()
         await m.connect(ws)
+        task = m._conns[ws].task
         await m.disconnect(ws)
-        return m, ws
+        await asyncio.sleep(0)  # allow the cancellation to settle
+        return ws in m._conns, task.cancelled() or task.done()
 
-    m, ws = asyncio.run(scenario())
-    assert ws not in m.active
-    assert m.active == []
+    in_conns, stopped = asyncio.run(scenario())
+    assert in_conns is False
+    assert stopped is True
+
+
+def test_connection_queue_drops_oldest_when_full():
+    conn = _Connection(FakeWS(), queue_maxsize=2)
+    conn.enqueue({"n": 1})
+    conn.enqueue({"n": 2})
+    conn.enqueue({"n": 3})  # overflow → oldest ({"n": 1}) dropped
+
+    assert conn.queue.qsize() == 2
+    assert conn.queue.get_nowait() == {"n": 2}
+    assert conn.queue.get_nowait() == {"n": 3}
