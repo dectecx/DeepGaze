@@ -110,7 +110,9 @@ Query upload directory usage and configured limits.
   "max_total_mb": 100,
   "max_file_mb": 20,
   "batch_max_files": 20,
-  "usage_percent": 5.0
+  "usage_percent": 5.0,
+  "upload_ttl_hours": 24.0,
+  "upload_cleanup_interval_seconds": 3600
 }
 ```
 

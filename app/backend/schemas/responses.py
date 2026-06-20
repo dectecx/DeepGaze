@@ -76,6 +76,11 @@ class UploadsStatusResponse(BaseModel):
     max_file_mb: int
     batch_max_files: int
     usage_percent: float = Field(..., description="Percentage of max total storage used")
+    upload_ttl_hours: float = Field(..., description="Background cleanup removes files older than this")
+    upload_cleanup_interval_seconds: int = Field(
+        ...,
+        description="How often the server runs automatic upload cleanup",
+    )
 
 
 class CleanupResponse(BaseModel):

@@ -82,6 +82,8 @@ export interface UploadsStatus {
   max_file_mb: number
   batch_max_files: number
   usage_percent: number
+  upload_ttl_hours: number
+  upload_cleanup_interval_seconds: number
 }
 
 export interface CleanupResponse {

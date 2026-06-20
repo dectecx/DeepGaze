@@ -64,6 +64,8 @@ def _uploads_status() -> UploadsStatusResponse:
         max_file_mb=settings.upload_max_file_mb,
         batch_max_files=settings.batch_max_files,
         usage_percent=round(min(usage, 100.0), 1),
+        upload_ttl_hours=settings.upload_ttl_hours,
+        upload_cleanup_interval_seconds=settings.upload_cleanup_interval_seconds,
     )
 
 
