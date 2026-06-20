@@ -31,8 +31,28 @@ const scale = ref(1)
 const dragging = ref<number | null>(null)  // index of fixation being dragged
 const dragOffset = ref({ x: 0, y: 0 })
 
-// Image cache: avoid new Image() on every draw() → flicker from async load after clearRect
+// Image cache: avoid new Image() on every draw() → flicker from async load after clearRect.
+// Small LRU keeps the current image hot (smooth dragging) while capping memory: only the
+// current original/saliency/raw plus a few recent switches need to stay resident.
+const IMG_CACHE_MAX = 8
 const imgCache = new Map<string, HTMLImageElement>()
+
+function cacheGet(src: string): HTMLImageElement | undefined {
+  const img = imgCache.get(src)
+  if (img) {
+    imgCache.delete(src)
+    imgCache.set(src, img)  // re-insert to mark as most-recently-used
+  }
+  return img
+}
+
+function cacheSet(src: string, img: HTMLImageElement) {
+  imgCache.set(src, img)
+  if (imgCache.size > IMG_CACHE_MAX) {
+    const oldest = imgCache.keys().next().value
+    if (oldest !== undefined) imgCache.delete(oldest)
+  }
+}
 
 // rAF throttle: emit at most 60fps while dragging
 let dragRafId: number | null = null
@@ -131,7 +151,7 @@ function draw() {
   if (!src) return
 
   // If cached, draw synchronously (clearRect + drawImage in same frame, no flicker)
-  const cached = imgCache.get(src)
+  const cached = cacheGet(src)
   if (cached) {
     renderFrame(ctx, canvas, cached)
     return
@@ -140,7 +160,7 @@ function draw() {
   // First load: wait for image before clear and draw
   const img = new Image()
   img.onload = () => {
-    imgCache.set(src, img)
+    cacheSet(src, img)
     renderFrame(ctx, canvas, img)
   }
   img.src = src
@@ -264,7 +284,10 @@ onMounted(() => {
   draw()
 })
 
-onUnmounted(() => resizeObserver.disconnect())
+onUnmounted(() => {
+  resizeObserver.disconnect()
+  imgCache.clear()
+})
 </script>
 
 <template>
