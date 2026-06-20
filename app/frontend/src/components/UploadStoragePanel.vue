@@ -122,13 +122,16 @@ defineExpose({ refresh, status })
   font-size: 10px; color: var(--text-muted);
 }
 .cleanup-input {
-  padding: 5px 8px; border-radius: var(--radius-sm);
+  height: 30px; box-sizing: border-box;
+  padding: 0 8px; border-radius: var(--radius-sm);
   background: var(--bg-elevated); border: 1px solid var(--border-soft);
   color: var(--text-primary); font-size: 12px; font-family: var(--font-mono);
 }
 .cleanup-input:focus { outline: none; border-color: var(--accent-violet); }
 .btn-cleanup {
-  font-size: 11px; padding: 6px 12px; border-radius: var(--radius-sm);
+  height: 30px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; padding: 0 12px; border-radius: var(--radius-sm);
   background: var(--bg-surface); border: 1px solid var(--border-faint);
   color: var(--text-secondary); cursor: pointer; transition: all 0.2s;
   font-family: var(--font-body); white-space: nowrap;
