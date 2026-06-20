@@ -325,6 +325,11 @@ async function handleFiles(raw: FileList | File[]) {
   }
 }
 
+const fileInput = ref<HTMLInputElement | null>(null)
+function triggerFilePicker() {
+  fileInput.value?.click()
+}
+
 function onFileInput(e: Event) {
   const input = e.target as HTMLInputElement
   const list = input.files
@@ -480,10 +485,14 @@ function downloadSaliency() {
 
           <!-- Upload -->
           <div class="upload-zone" :class="{ over: isDraggingOver, filled: !!imageSrc || batchMode }"
+            role="button" tabindex="0"
+            :aria-label="imageSrc || batchMode ? 'Replace image, choose files' : 'Upload image, choose files'"
             @dragover.prevent="isDraggingOver = true"
             @dragleave="isDraggingOver = false"
             @drop.prevent="onDrop"
-            @click="($refs.fileInput as HTMLInputElement).click()">
+            @click="triggerFilePicker"
+            @keydown.enter.prevent="triggerFilePicker"
+            @keydown.space.prevent="triggerFilePicker">
             <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFileInput" />
             <template v-if="!imageSrc && !batchMode">
               <svg class="upload-icon-svg" width="28" height="28" viewBox="0 0 28 28" fill="none">
@@ -724,6 +733,10 @@ function downloadSaliency() {
   opacity: 0; transition: opacity 0.3s;
 }
 .upload-zone:hover::after, .upload-zone.over::after { opacity: 1; }
+.upload-zone:focus-visible {
+  outline: 2px solid var(--accent-violet);
+  outline-offset: 2px;
+}
 .upload-zone:hover, .upload-zone.over {
   border-color: rgba(167,139,250,0.28);
   background: rgba(167,139,250,0.03);
