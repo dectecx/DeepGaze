@@ -11,7 +11,16 @@ import InferenceHistory from './components/InferenceHistory.vue'
 import type { InferHistoryItem } from './components/InferenceHistory.vue'
 import LogViewer from './components/LogViewer.vue'
 import { useLogSocket } from './composables/useLogSocket'
-import { getSystemInfo, getUploadsStatus, uploadImage, runInference, runBatchInference, type UploadsStatus } from './api/deepgaze'
+import { getSystemInfo, getUploadsStatus, uploadImage, runInference, runBatchInference, getErrorMessage, type UploadsStatus } from './api/deepgaze'
+
+// Minimal View Transitions API surface (not in older TS DOM lib versions)
+interface ViewTransition {
+  ready: Promise<void>
+  finished: Promise<void>
+}
+type DocumentWithViewTransition = Document & {
+  startViewTransition(callback: () => void): ViewTransition
+}
 
 const uploadLimits = ref<UploadsStatus | null>(null)
 const storagePanel = ref<InstanceType<typeof UploadStoragePanel> | null>(null)
@@ -54,7 +63,7 @@ async function toggleTheme(e: MouseEvent) {
 
   // ── View Transitions API (Chrome / Edge / Safari 18+) ──
   if ('startViewTransition' in document) {
-    const t = (document as any).startViewTransition(() => {
+    const t = (document as DocumentWithViewTransition).startViewTransition(() => {
       isDark.value = newDark
       localStorage.setItem('dg-theme', newDark ? 'dark' : 'light')
       applyTheme()
@@ -300,9 +309,8 @@ async function handleFiles(raw: FileList | File[]) {
     }
     await loadUploadLimits()
     storagePanel.value?.refresh()
-  } catch (e: any) {
-    const msg = e.response?.data?.error ?? e.message
-    addLog(`[Error] Upload failed: ${msg}`, 'error')
+  } catch (e: unknown) {
+    addLog(`[Error] Upload failed: ${getErrorMessage(e)}`, 'error')
   } finally {
     uploading.value = false
   }
@@ -355,7 +363,7 @@ async function runInfer() {
       fixations: config.value.model === 'III' ? [...fixations.value] : [],
     })
     addLog('[Done] Saliency map generated')
-  } catch (e: any) { addLog(`[Error] ${e.response?.data?.error ?? e.message}`, 'error')
+  } catch (e: unknown) { addLog(`[Error] ${getErrorMessage(e)}`, 'error')
   } finally { loading.value = false }
 }
 
@@ -403,8 +411,8 @@ async function runBatchInfer() {
       }
     }
     addLog(`[Batch Done] ${data.completed}/${data.total} succeeded`)
-  } catch (e: any) {
-    addLog(`[Error] ${e.response?.data?.error ?? e.message}`, 'error')
+  } catch (e: unknown) {
+    addLog(`[Error] ${getErrorMessage(e)}`, 'error')
   } finally {
     loading.value = false
   }

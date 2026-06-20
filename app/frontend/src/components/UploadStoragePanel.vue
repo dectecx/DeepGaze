@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { cleanupUploads, getUploadsStatus, type UploadsStatus } from '../api/deepgaze'
+import { cleanupUploads, getUploadsStatus, getErrorMessage, type UploadsStatus } from '../api/deepgaze'
 
 const props = defineProps<{ onLog?: (text: string, level?: 'info' | 'warn' | 'error') => void }>()
 const emit = defineEmits<{ refreshed: [status: UploadsStatus] }>()
@@ -40,8 +40,8 @@ async function runCleanup() {
     props.onLog?.(
       `[Cleanup] Removed ${result.deleted_count} file(s), freed ${freedMb} MB · ${result.remaining_count} remaining`,
     )
-  } catch (e: any) {
-    props.onLog?.(`[Error] Cleanup failed: ${e.response?.data?.error ?? e.message}`, 'error')
+  } catch (e: unknown) {
+    props.onLog?.(`[Error] Cleanup failed: ${getErrorMessage(e)}`, 'error')
   } finally {
     cleaning.value = false
   }

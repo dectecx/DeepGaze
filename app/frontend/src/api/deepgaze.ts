@@ -95,6 +95,22 @@ export interface CleanupResponse {
   remaining_bytes: number
 }
 
+// ── Error handling ─────────────────────────────────────────────
+
+interface BackendErrorBody {
+  error?: string
+}
+
+/** Extract a human-readable message from an unknown caught error. */
+export function getErrorMessage(e: unknown): string {
+  if (axios.isAxiosError(e)) {
+    const body = e.response?.data as BackendErrorBody | undefined
+    return body?.error ?? e.message
+  }
+  if (e instanceof Error) return e.message
+  return String(e)
+}
+
 // ── API functions ─────────────────────────────────────────────
 
 export async function getHealth(): Promise<{ status: string }> {
