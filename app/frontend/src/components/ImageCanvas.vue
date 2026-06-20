@@ -324,6 +324,10 @@ onUnmounted(() => {
 <style scoped>
 .canvas-container {
   position: relative; width: 100%;
+  /* Never let the column flex parent shrink this below its natural height:
+     with overflow:hidden, a flex item's automatic min-height becomes 0, which
+     would compress (and clip) tall images instead of letting .workspace scroll. */
+  flex-shrink: 0;
   background: var(--bg-inset);
   border-radius: var(--radius-md);
   overflow: hidden;
