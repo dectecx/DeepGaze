@@ -7,6 +7,8 @@ import type { ModelConfig as ModelConfigType } from './components/ModelConfig.vu
 import BatchResultsGrid from './components/BatchResultsGrid.vue'
 import type { BatchResultItem } from './components/BatchResultsGrid.vue'
 import UploadStoragePanel from './components/UploadStoragePanel.vue'
+import InferenceHistory from './components/InferenceHistory.vue'
+import type { InferHistoryItem } from './components/InferenceHistory.vue'
 import LogViewer from './components/LogViewer.vue'
 import { useLogSocket } from './composables/useLogSocket'
 import { getSystemInfo, getUploadsStatus, uploadImage, runInference, runBatchInference, type UploadsStatus } from './api/deepgaze'
@@ -137,6 +139,10 @@ const batchMode = ref(false)
 const batchUploads = ref<UploadedImage[]>([])
 const batchResults = ref<BatchResultItem[]>([])
 
+const HISTORY_MAX = 30
+const history = ref<InferHistoryItem[]>([])
+const activeHistoryId = ref<string | null>(null)
+
 const canInfer = computed(() => {
   if (loading.value || uploading.value) return false
   if (batchMode.value) return batchUploads.value.length > 0
@@ -166,6 +172,39 @@ function resetBatchState() {
   batchMode.value = false
   batchUploads.value = []
   batchResults.value = []
+}
+
+function pushHistory(entry: Omit<InferHistoryItem, 'id' | 'timestamp'>) {
+  const item: InferHistoryItem = {
+    ...entry,
+    id: crypto.randomUUID(),
+    timestamp: Date.now(),
+  }
+  history.value.unshift(item)
+  if (history.value.length > HISTORY_MAX) history.value.pop()
+  activeHistoryId.value = item.id
+  return item
+}
+
+function selectHistory(id: string) {
+  const item = history.value.find(h => h.id === id)
+  if (!item) return
+  activeHistoryId.value = id
+  batchMode.value = false
+  imageSrc.value = item.original
+  imageW.value = item.nativeWidth
+  imageH.value = item.nativeHeight
+  imageFilename.value = item.filename
+  saliencySrc.value = item.saliency
+  saliencyRawSrc.value = item.saliencyRaw
+  inferredW.value = item.width
+  inferredH.value = item.height
+  viewTab.value = item.saliency ? 'saliency' : 'original'
+}
+
+function clearHistory() {
+  history.value = []
+  activeHistoryId.value = null
 }
 
 function applyBatchProgress(fileId: string, status: BatchResultItem['status'], error?: string) {
@@ -301,6 +340,18 @@ async function runInfer() {
     saliencyRawSrc.value = data.saliency_raw ?? ''
     inferredW.value = data.width; inferredH.value = data.height
     viewTab.value = 'saliency'
+    pushHistory({
+      filename: imageFilename.value,
+      model: config.value.model,
+      thumbnail: data.saliency,
+      original: data.original,
+      saliency: data.saliency,
+      saliencyRaw: data.saliency_raw ?? '',
+      width: data.width,
+      height: data.height,
+      nativeWidth: imageW.value,
+      nativeHeight: imageH.value,
+    })
     addLog('[Done] Saliency map generated')
   } catch (e: any) { addLog(`[Error] ${e.response?.data?.error ?? e.message}`, 'error')
   } finally { loading.value = false }
@@ -332,6 +383,21 @@ async function runBatchInfer() {
         error: item.error,
         saliency: item.saliency,
       }
+      if (item.status === 'ok' && item.saliency && item.original) {
+        const upload = batchUploads.value.find(u => u.file_id === item.file_id)
+        pushHistory({
+          filename: upload?.filename ?? item.file_id,
+          model: config.value.model,
+          thumbnail: item.saliency,
+          original: item.original,
+          saliency: item.saliency,
+          saliencyRaw: item.saliency_raw ?? '',
+          width: item.width ?? upload?.width ?? 0,
+          height: item.height ?? upload?.height ?? 0,
+          nativeWidth: upload?.width ?? item.width ?? 0,
+          nativeHeight: upload?.height ?? item.height ?? 0,
+        })
+      }
     }
     addLog(`[Batch Done] ${data.completed}/${data.total} succeeded`)
   } catch (e: any) {
@@ -345,9 +411,10 @@ function downloadSaliency() {
   const src = activeDisplaySrc.value
   if (!src) return
   const suffix = viewTab.value === 'raw' ? 'saliency_raw' : 'saliency'
+  const model = history.value.find(h => h.id === activeHistoryId.value)?.model ?? config.value.model
   const a = document.createElement('a')
   a.href = src
-  a.download = `${imageFilename.value}_${suffix}_${config.value.model}.png`
+  a.download = `${imageFilename.value}_${suffix}_${model}.png`
   a.click()
 }
 </script>
@@ -467,6 +534,13 @@ function downloadSaliency() {
             </template>
           </button>
 
+          <InferenceHistory
+            :items="history"
+            :active-id="activeHistoryId"
+            @select="selectHistory"
+            @clear="clearHistory"
+          />
+
           <UploadStoragePanel ref="storagePanel" :on-log="(t, l) => addLog(t, l)" @refreshed="uploadLimits = $event" />
 
           <!-- Log -->
@@ -508,6 +582,7 @@ function downloadSaliency() {
           </div>
           <p class="empty-title">Upload an image to start analysis</p>
           <p class="empty-body">Drag one or more images to the left panel</p>
+          <p v-if="history.length" class="empty-body history-hint">Or select a result from History</p>
         </div>
 
         <BatchResultsGrid
@@ -780,6 +855,7 @@ function downloadSaliency() {
   color: var(--text-secondary);
 }
 .empty-body { font-size: 11px; color: var(--text-muted); letter-spacing: 0.05em; opacity: 0.8; }
+.history-hint { color: var(--text-accent); opacity: 0.85; }
 
 /* Loading veil */
 .loading-veil {
