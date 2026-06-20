@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick } from 'vue'
+import { useResizablePanel } from '../composables/useResizablePanel'
 
 export interface LogEntry {
   time: string
@@ -10,11 +11,18 @@ export interface LogEntry {
 const props = defineProps<{ logs: LogEntry[] }>()
 const emit = defineEmits<{ clear: [] }>()
 
+const { collapsed, height, startDrag, toggle } = useResizablePanel({
+  storageKey: 'dg-log',
+  defaultHeight: 200,
+  minHeight: 90,
+  maxHeightRatio: 0.7,
+})
+
 const listEl = ref<HTMLElement | null>(null)
 const autoScroll = ref(true)
 
 watch(() => props.logs.length, async () => {
-  if (!autoScroll.value) return
+  if (!autoScroll.value || collapsed.value) return
   await nextTick()
   listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: 'smooth' })
 })
@@ -26,19 +34,24 @@ function onScroll() {
 </script>
 
 <template>
-  <div class="log-card">
+  <div class="log-dock" :class="{ collapsed }" :style="collapsed ? undefined : { height: `${height}px` }">
+    <div v-if="!collapsed" class="resize-handle" @mousedown="startDrag" title="Drag to resize"></div>
+
     <div class="log-header">
-      <div class="log-header-left">
+      <button class="log-header-left" @click="toggle" :title="collapsed ? 'Expand log' : 'Collapse log'">
+        <svg class="log-chevron" :class="{ collapsed }" width="11" height="11" viewBox="0 0 11 11" fill="none">
+          <path d="M2.5 4l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
         <div class="log-indicator" :class="{ active: logs.length > 0 }"></div>
         <span class="log-title">LOG</span>
         <span class="log-count">{{ logs.length }}</span>
-      </div>
+      </button>
       <div class="log-controls">
-        <label class="autoscroll-toggle" title="Auto-scroll">
+        <label class="autoscroll-toggle" title="Auto-scroll" @click.stop>
           <input type="checkbox" v-model="autoScroll" />
           <span class="toggle-track"><span class="toggle-thumb"></span></span>
         </label>
-        <button class="btn-clear" @click="emit('clear')" title="Clear log">
+        <button class="btn-clear" @click.stop="emit('clear')" title="Clear log">
           <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
             <path d="M2 2l7 7M9 2L2 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
           </svg>
@@ -46,7 +59,7 @@ function onScroll() {
       </div>
     </div>
 
-    <div ref="listEl" class="log-list" @scroll="onScroll">
+    <div v-show="!collapsed" ref="listEl" class="log-list" @scroll="onScroll">
       <p v-if="logs.length === 0" class="log-empty">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" style="opacity:0.3">
           <rect x="3" y="5" width="14" height="2" rx="1" fill="currentColor"/>
@@ -64,24 +77,46 @@ function onScroll() {
 </template>
 
 <style scoped>
-.log-card {
+.log-dock {
+  position: relative;
+  flex-shrink: 0;
   background: var(--bg-panel);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-faint);
+  border-top: 1px solid var(--border-faint);
   display: flex; flex-direction: column;
   overflow: hidden;
+  max-height: 70vh;
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 -4px 16px rgba(0,0,0,0.18);
 }
+.log-dock.collapsed { height: auto; }
+
+/* Top-edge drag handle */
+.resize-handle {
+  position: absolute; top: 0; left: 0; right: 0; height: 6px;
+  cursor: ns-resize; z-index: 5;
+}
+.resize-handle::after {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: transparent; transition: background 0.2s;
+}
+.resize-handle:hover::after { background: var(--accent-violet); }
 
 .log-header {
+  flex-shrink: 0;
   display: flex; align-items: center; justify-content: space-between;
-  padding: 8px 12px;
+  padding: 6px 14px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-faint);
 }
-.log-header-left { display: flex; align-items: center; gap: 7px; }
+.log-dock.collapsed .log-header { border-bottom: none; }
+.log-header-left {
+  display: flex; align-items: center; gap: 7px;
+  background: none; border: none; padding: 2px 0; margin: 0;
+  color: inherit; cursor: pointer;
+}
+.log-chevron { color: var(--text-muted); transition: transform 0.2s ease; }
+.log-chevron.collapsed { transform: rotate(-90deg); }
 .log-indicator {
   width: 5px; height: 5px; border-radius: 50%;
   background: var(--text-muted);
@@ -144,9 +179,10 @@ function onScroll() {
 
 /* Log list */
 .log-list {
-  overflow-y: auto; padding: 6px 4px;
+  flex: 1; min-height: 0;
+  overflow-y: auto; padding: 6px 8px;
   font-family: var(--font-mono); font-size: 10.5px;
-  min-height: 120px; max-height: 220px; line-height: 1.5;
+  line-height: 1.5;
 }
 .log-empty {
   color: var(--text-muted); text-align: center;

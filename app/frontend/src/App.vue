@@ -571,9 +571,6 @@ function downloadSaliency() {
           />
 
           <UploadStoragePanel ref="storagePanel" :on-log="(t, l) => addLog(t, l)" @refreshed="uploadLimits = $event" />
-
-          <!-- Log -->
-          <LogViewer :logs="logs" @clear="clearLogs" />
         </div>
       </aside>
 
@@ -638,6 +635,9 @@ function downloadSaliency() {
         </transition>
       </section>
     </main>
+
+    <!-- Bottom log dock (VSCode-style, collapsible & resizable) -->
+    <LogViewer :logs="logs" @clear="clearLogs" />
   </div>
 </template>
 
