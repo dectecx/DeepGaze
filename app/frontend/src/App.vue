@@ -741,7 +741,7 @@ function downloadSaliency() {
 .upload-hover-mask {
   position: absolute; inset: 0; z-index: 2;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(7,7,13,0.72);
+  background: var(--scrim-strong);
   border-radius: var(--radius-lg);
   font-size: 11.5px; color: var(--text-secondary);
   opacity: 0; transition: opacity 0.2s;
@@ -881,12 +881,9 @@ function downloadSaliency() {
 .loading-veil {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-  background: var(--bg-inset-deep);
+  background: var(--scrim);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-}
-.loading-veil.batch-veil {
-  background: rgba(7,7,13,0.55);
 }
 .loading-orb {
   width: 48px; height: 48px; border-radius: 50%;

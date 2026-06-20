@@ -324,7 +324,7 @@ onUnmounted(() => {
 <style scoped>
 .canvas-container {
   position: relative; width: 100%;
-  background: rgba(0,0,0,0.4);
+  background: var(--bg-inset);
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--border-faint);

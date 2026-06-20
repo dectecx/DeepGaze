@@ -99,11 +99,11 @@ function downloadItem(item: BatchResultItem) {
 .card-overlay {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(7,7,13,0.55);
+  background: var(--scrim);
   backdrop-filter: blur(2px);
 }
-.card-overlay.muted { background: rgba(7,7,13,0.35); }
-.card-overlay.error { background: rgba(40,7,13,0.65); }
+.card-overlay.muted { background: var(--scrim-soft); }
+.card-overlay.error { background: var(--scrim-error); }
 
 .card-spinner {
   width: 22px; height: 22px;
