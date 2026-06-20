@@ -5,6 +5,7 @@ Handles upload, resize, centerbias preparation, saliency composition, and relate
 from __future__ import annotations
 
 import io
+import logging
 import uuid
 from pathlib import Path
 from typing import Callable, Optional
@@ -13,6 +14,8 @@ import numpy as np
 from PIL import Image
 
 from app.backend.core.config import settings
+
+logger = logging.getLogger("dg.inference")
 from app.backend.services.inference_utils import (
     density_to_png_b64,
     density_to_raw_png_b64,
@@ -59,19 +62,19 @@ def run_inference_sync(
     """Run inference synchronously (call inside asyncio.to_thread)."""
     image = load_image(image_path)
     h0, w0 = image.shape[:2]
-    print(f"[Image] Original size: {w0}×{h0}")
+    logger.info(f"[Image] Original size: {w0}×{h0}")
 
     image = maybe_resize(image, resize)
     h, w = image.shape[:2]
     if resize and (h, w) != (h0, w0):
-        print(f"[Image] Resized to: {w}×{h}")
+        logger.info(f"[Image] Resized to: {w}×{h}")
 
     centerbias = prepare_centerbias(image, settings.root_dir)
-    print(f"[Inference] Model: DeepGaze{model_name}, device: {device}")
+    logger.info(f"[Inference] Model: DeepGaze{model_name}, device: {device}")
 
     log_density = run_model(model_name, device, image, centerbias, fixations, pixel_per_dva, cached_model)
 
-    print("[Done] Inference complete; generating saliency map...")
+    logger.info("[Done] Inference complete; generating saliency map...")
     result = {
         "original": image_to_png_b64(image),
         "saliency": density_to_png_b64(image, log_density, alpha=overlay_alpha),
@@ -100,20 +103,20 @@ def run_batch_inference_sync(
 ) -> list[dict]:
     """Run inference sequentially for multiple file_ids (call inside asyncio.to_thread)."""
     total = len(file_ids)
-    print(f"[Batch] Processing {total} image(s)...")
+    logger.info(f"[Batch] Processing {total} image(s)...")
     results: list[dict] = []
 
     for i, file_id in enumerate(file_ids, 1):
         path = resolve_upload_path(file_id)
         label = path.name if path else file_id
-        print(f"[Batch {i}/{total}] Processing: {label}")
+        logger.info(f"[Batch {i}/{total}] Processing: {label}")
 
         if progress_cb:
             progress_cb(i, total, file_id, "running", None)
 
         if path is None:
             err = "Image not found; please upload again"
-            print(f"  [Skip] {file_id}: {err}")
+            logger.warning(f"  [Skip] {file_id}: {err}")
             if progress_cb:
                 progress_cb(i, total, file_id, "error", err)
             results.append({"file_id": file_id, "status": "error", "error": err})
@@ -136,11 +139,11 @@ def run_batch_inference_sync(
             results.append({"file_id": file_id, "status": "ok", **item})
         except Exception as e:
             err = str(e)
-            print(f"  [Skip] {label}: {err}")
+            logger.error(f"  [Skip] {label}: {err}")
             if progress_cb:
                 progress_cb(i, total, file_id, "error", err)
             results.append({"file_id": file_id, "status": "error", "error": err})
 
     ok = sum(1 for r in results if r["status"] == "ok")
-    print(f"[Batch Done] {ok}/{total} succeeded")
+    logger.info(f"[Batch Done] {ok}/{total} succeeded")
     return results

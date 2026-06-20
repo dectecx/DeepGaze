@@ -4,7 +4,7 @@ Inference routes
 from __future__ import annotations
 
 import asyncio
-import sys
+import logging
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
@@ -15,8 +15,9 @@ from app.backend.schemas.requests import BatchInferRequest, InferRequest
 from app.backend.schemas.responses import BatchInferResponse, BatchInferResultItem, InferResponse
 from app.backend.services.image_service import run_batch_inference_sync, run_inference_sync
 from app.backend.services.upload_cleanup import max_total_bytes, uploads_stats
-from app.backend.websocket.log_stream import WSLogStream
 from app.backend.websocket.manager import manager
+
+logger = logging.getLogger("dg.inference")
 
 router = APIRouter()
 
@@ -48,36 +49,28 @@ async def infer(
     if not matches:
         return JSONResponse(status_code=404, content={"error": "Image not found; please upload again"})
 
-    loop = asyncio.get_event_loop()
-    log_stream = WSLogStream("info", loop=loop)
-
     fixations_raw = [{"x": f.x, "y": f.y} for f in payload.fixations]
 
     try:
         def _run():
             cached_model = cache.get(payload.model, payload.device)
-            orig_stdout = sys.stdout
-            sys.stdout = log_stream
-            try:
-                return run_inference_sync(
-                    image_path=matches[0],
-                    model_name=payload.model,
-                    device=payload.device,
-                    resize=payload.resize,
-                    pixel_per_dva=payload.pixel_per_dva,
-                    fixations=fixations_raw,
-                    cached_model=cached_model,
-                    overlay_alpha=payload.overlay_alpha,
-                    include_raw_saliency=payload.include_raw_saliency,
-                )
-            finally:
-                sys.stdout = orig_stdout
+            return run_inference_sync(
+                image_path=matches[0],
+                model_name=payload.model,
+                device=payload.device,
+                resize=payload.resize,
+                pixel_per_dva=payload.pixel_per_dva,
+                fixations=fixations_raw,
+                cached_model=cached_model,
+                overlay_alpha=payload.overlay_alpha,
+                include_raw_saliency=payload.include_raw_saliency,
+            )
 
         result = await asyncio.to_thread(_run)
         return InferResponse(**result)
 
     except Exception as e:
-        await manager.broadcast({"type": "log", "level": "error", "text": f"[Error] {e}"})
+        logger.error(f"[Error] {e}")
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 
@@ -105,31 +98,25 @@ async def infer_batch(
             },
         )
 
-    loop = asyncio.get_event_loop()
-    log_stream = WSLogStream("info", loop=loop)
+    loop = asyncio.get_running_loop()
     fixations_raw = [{"x": f.x, "y": f.y} for f in payload.fixations]
     progress_cb = _make_progress_cb(loop)
 
     try:
         def _run():
             cached_model = cache.get(payload.model, payload.device)
-            orig_stdout = sys.stdout
-            sys.stdout = log_stream
-            try:
-                return run_batch_inference_sync(
-                    file_ids=payload.file_ids,
-                    model_name=payload.model,
-                    device=payload.device,
-                    resize=payload.resize,
-                    pixel_per_dva=payload.pixel_per_dva,
-                    fixations=fixations_raw,
-                    cached_model=cached_model,
-                    overlay_alpha=payload.overlay_alpha,
-                    include_raw_saliency=payload.include_raw_saliency,
-                    progress_cb=progress_cb,
-                )
-            finally:
-                sys.stdout = orig_stdout
+            return run_batch_inference_sync(
+                file_ids=payload.file_ids,
+                model_name=payload.model,
+                device=payload.device,
+                resize=payload.resize,
+                pixel_per_dva=payload.pixel_per_dva,
+                fixations=fixations_raw,
+                cached_model=cached_model,
+                overlay_alpha=payload.overlay_alpha,
+                include_raw_saliency=payload.include_raw_saliency,
+                progress_cb=progress_cb,
+            )
 
         raw = await asyncio.to_thread(_run)
         results = [BatchInferResultItem(**item) for item in raw]
@@ -143,5 +130,5 @@ async def infer_batch(
         )
 
     except Exception as e:
-        await manager.broadcast({"type": "log", "level": "error", "text": f"[Error] {e}"})
+        logger.error(f"[Error] {e}")
         return JSONResponse(status_code=500, content={"error": str(e)})

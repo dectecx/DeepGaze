@@ -3,11 +3,14 @@ Upload directory cleanup and storage quota enforcement.
 """
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from app.backend.core.config import settings
+
+logger = logging.getLogger("dg.cleanup")
 
 
 @dataclass
@@ -68,9 +71,9 @@ def enforce_size_cap(target_max_bytes: int | None = None) -> tuple[int, int]:
             oldest.unlink()
             deleted += 1
             freed += size
-            print(f"[cleanup] Deleted for size cap: {oldest.name}")
+            logger.info(f"[cleanup] Deleted for size cap: {oldest.name}")
         except OSError as e:
-            print(f"[cleanup] Failed to delete {oldest.name}: {e}")
+            logger.warning(f"[cleanup] Failed to delete {oldest.name}: {e}")
             break
 
     return deleted, freed
@@ -91,9 +94,9 @@ def cleanup_by_age(max_age_minutes: float) -> tuple[int, int]:
             path.unlink()
             deleted += 1
             freed += size
-            print(f"[cleanup] Deleted expired upload: {path.name}")
+            logger.info(f"[cleanup] Deleted expired upload: {path.name}")
         except OSError as e:
-            print(f"[cleanup] Failed to delete {path.name}: {e}")
+            logger.warning(f"[cleanup] Failed to delete {path.name}: {e}")
 
     return deleted, freed
 

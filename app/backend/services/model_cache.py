@@ -5,9 +5,12 @@ Keyed by (model_name, device); keeps at most settings.model_cache_size instances
 """
 from __future__ import annotations
 
+import logging
 from collections import OrderedDict
 from threading import Lock
 from typing import Any
+
+logger = logging.getLogger("dg.cache")
 
 
 class ModelLRUCache:
@@ -37,7 +40,7 @@ class ModelLRUCache:
             if key not in self._cache:
                 if len(self._cache) >= self._max_size:
                     evicted_key, evicted_model = self._cache.popitem(last=False)
-                    print(f"[Cache] Evicted DeepGaze{evicted_key[0]} on {evicted_key[1]}")
+                    logger.info(f"[Cache] Evicted DeepGaze{evicted_key[0]} on {evicted_key[1]}")
                     del evicted_model
                 self._cache[key] = model
                 self._cache.move_to_end(key)
@@ -50,7 +53,7 @@ class ModelLRUCache:
 
     def _load(self, model_name: str, device: str) -> Any:
         import deepgaze_pytorch
-        print(f"[Cache] Loading DeepGaze{model_name} on {device}...")
+        logger.info(f"[Cache] Loading DeepGaze{model_name} on {device}...")
         model_map = {
             "I":    deepgaze_pytorch.DeepGazeI,
             "IIE":  deepgaze_pytorch.DeepGazeIIE,
@@ -60,7 +63,7 @@ class ModelLRUCache:
         if model_name not in model_map:
             raise ValueError(f"Unknown model: {model_name}")
         model = model_map[model_name](pretrained=True).eval().to(device)
-        print(f"[Cache] Load complete: DeepGaze{model_name}")
+        logger.info(f"[Cache] Load complete: DeepGaze{model_name}")
         return model
 
     def clear(self) -> None:

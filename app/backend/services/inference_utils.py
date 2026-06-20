@@ -5,10 +5,9 @@ Keep deepgaze_pytorch/ pristine; all web-layer helpers live here.
 """
 from __future__ import annotations
 
-import asyncio
 import base64
 import io
-import sys
+import logging
 from pathlib import Path
 from typing import Any, Optional
 
@@ -18,6 +17,8 @@ from scipy.ndimage import zoom
 from scipy.special import logsumexp
 
 ROOT = Path(__file__).parent.parent.parent.parent  # DeepGaze/
+
+logger = logging.getLogger("dg.inference")
 
 
 # ── Image loading ──────────────────────────────────────────────
@@ -111,7 +112,7 @@ def run_model(
                 fx = np.array([f["x"] for f in fixations], dtype=np.float32)
                 fy = np.array([f["y"] for f in fixations], dtype=np.float32)
             else:
-                print("[Note] No fixation history provided; using image center as starting point")
+                logger.info("[Note] No fixation history provided; using image center as starting point")
                 fx = np.array([w / 2], dtype=np.float32)
                 fy = np.array([h / 2], dtype=np.float32)
             x_hist = torch.tensor([fx[model.included_fixations]], dtype=torch.float32).to(device)

@@ -1,38 +1,17 @@
 """
-WebSocket log stream.
-WSLogStream intercepts stdout (print) and broadcasts to the frontend via WebSocket in real time.
+WebSocket log stream endpoint.
+
+Real-time log delivery is handled by the logging WebSocket handler
+(see app/backend/core/logging_config.py); this module only exposes the
+``/ws/log`` endpoint that clients connect to.
 """
 from __future__ import annotations
-
-import asyncio
-from typing import Optional
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.backend.websocket.manager import manager
 
 router = APIRouter()
-
-
-class WSLogStream:
-    """Forward print output to all WebSocket clients (thread-safe)"""
-
-    def __init__(self, level: str = "info", loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
-        self.level = level
-        self._loop = loop
-
-    def write(self, text: str) -> None:
-        text = text.rstrip()
-        if not text:
-            return
-        if self._loop and self._loop.is_running():
-            asyncio.run_coroutine_threadsafe(
-                manager.broadcast({"type": "log", "level": self.level, "text": text}),
-                self._loop,
-            )
-
-    def flush(self) -> None:
-        pass
 
 
 @router.websocket("/ws/log")

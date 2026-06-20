@@ -108,8 +108,10 @@ And record it in the "Modified Upstream Files" section of [UPSTREAM.md](UPSTREAM
 
 ### WebSocket / Log
 
-- `WSLogStream` intercepts print via `sys.stdout = log_stream`
-- Inference must run in `asyncio.to_thread()` so the event loop can broadcast logs concurrently
+- Application code logs via `logging.getLogger("dg.<area>")`; do not use `print`
+- `core/logging_config.py` attaches a `WebSocketLogHandler` to the `dg` logger that broadcasts each record to clients (no `sys.stdout` replacement)
+- `setup_logging()` runs once in `lifespan` startup with the running event loop
+- Inference must run in `asyncio.to_thread()`; logging is thread-safe and broadcasts are scheduled onto the main loop
 - Broadcast via `manager.broadcast()`; `manager` is a global singleton
 
 ---

@@ -33,7 +33,7 @@ flowchart TD
         end
         subgraph wsGroup [websocket/]
             WM[manager.py\nConnection pool]
-            WL[log_stream.py\nWSLogStream]
+            WL[log_stream.py\n/ws/log endpoint]
         end
         SCH[schemas/\nrequests.py\nresponses.py]
     end
@@ -83,8 +83,9 @@ DeepGaze/
 │   ├── backend/
 │   │   ├── main.py            Entry point (< 30 lines, router mounting only)
 │   │   ├── core/
-│   │   │   ├── config.py      pydantic-settings configuration
-│   │   │   └── lifespan.py    Startup/shutdown events
+│   │   │   ├── config.py         pydantic-settings configuration
+│   │   │   ├── logging_config.py logging + WebSocket broadcast handler
+│   │   │   └── lifespan.py       Startup/shutdown events
 │   │   ├── api/
 │   │   │   ├── deps.py        Dependency injection
 │   │   │   └── routes/
@@ -100,7 +101,7 @@ DeepGaze/
 │   │   │   └── image_service.py    Image storage and processing
 │   │   └── websocket/
 │   │       ├── manager.py     ConnectionManager singleton
-│   │       └── log_stream.py  WSLogStream + WS routes
+│   │       └── log_stream.py  /ws/log WebSocket route
 │   └── frontend/
 │       └── src/
 │           ├── api/
@@ -131,7 +132,7 @@ User clicks "Start Analysis"
         → Model forward pass → log_density
         → inference_utils.density_to_png_b64()  Saliency map overlay
     → Return { original, saliency, width, height }
-    → Inference print() via WSLogStream → WebSocket → frontend LogViewer
+    → Inference logging (dg.* loggers) → WebSocketLogHandler → WebSocket → frontend LogViewer
 ```
 
 ## Model Cache Strategy
