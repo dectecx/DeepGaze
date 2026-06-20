@@ -12,3 +12,5 @@ app/frontend/dist/
 
 virtualTab.json
 
+# 本地工作筆記（不進版控）
+_local_docs/
