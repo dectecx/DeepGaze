@@ -36,11 +36,13 @@ class ModelLRUCache:
         # Load model outside lock (may take tens of seconds)
         model = self._load(model_name, device)
 
+        evicted_device: str | None = None
         with self._lock:
             if key not in self._cache:
                 if len(self._cache) >= self._max_size:
                     evicted_key, evicted_model = self._cache.popitem(last=False)
                     logger.info(f"[Cache] Evicted DeepGaze{evicted_key[0]} on {evicted_key[1]}")
+                    evicted_device = evicted_key[1]
                     del evicted_model
                 self._cache[key] = model
                 self._cache.move_to_end(key)
@@ -48,6 +50,9 @@ class ModelLRUCache:
                 # Another thread loaded first; use its result
                 model = self._cache[key]
                 self._cache.move_to_end(key)
+
+        if evicted_device == "cuda":
+            self._free_cuda_memory()
 
         return model
 
@@ -71,7 +76,25 @@ class ModelLRUCache:
 
     def clear(self) -> None:
         with self._lock:
+            had_cuda = any(device == "cuda" for _, device in self._cache.keys())
             self._cache.clear()
+        if had_cuda:
+            self._free_cuda_memory()
+
+    @staticmethod
+    def _free_cuda_memory() -> None:
+        """Return freed GPU blocks to the driver after eviction/clear.
+
+        Safe to call while a model is still in use: ``empty_cache`` only releases
+        cached blocks that are no longer referenced.
+        """
+        import gc
+
+        import torch
+
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     def status(self) -> dict[str, object]:
         with self._lock:
