@@ -11,6 +11,7 @@ from PIL import Image
 from scipy.special import logsumexp
 
 from app.backend.services.inference_utils import (
+    _load_centerbias_template,
     density_to_png_b64,
     density_to_png_bytes,
     image_to_png_b64,
@@ -41,7 +42,7 @@ def test_maybe_resize_unchanged_when_within_limit():
 
 def test_prepare_centerbias_no_file(tmp_path: Path):
     img = np.zeros((64, 64, 3), dtype=np.uint8)
-    cb = prepare_centerbias(img, root=tmp_path)
+    cb = prepare_centerbias(img, tmp_path / "centerbias_mit1003.npy")
     assert cb.shape == (64, 64)
     assert cb.dtype == np.float64
     assert np.isclose(np.exp(cb).sum(), 1.0)
@@ -51,9 +52,23 @@ def test_prepare_centerbias_with_file(tmp_path: Path):
     template = np.ones((32, 32), dtype=np.float64)
     np.save(tmp_path / "centerbias_mit1003.npy", template)
     img = np.zeros((64, 64, 3), dtype=np.uint8)
-    cb = prepare_centerbias(img, root=tmp_path)
+    cb = prepare_centerbias(img, tmp_path / "centerbias_mit1003.npy")
     assert cb.shape == (64, 64)
     assert np.isclose(logsumexp(cb), 0.0, atol=1e-6)
+
+
+def test_prepare_centerbias_template_is_cached(tmp_path: Path):
+    path = tmp_path / "centerbias_mit1003.npy"
+    np.save(path, np.ones((32, 32), dtype=np.float64))
+    img = np.zeros((48, 48, 3), dtype=np.uint8)
+
+    prepare_centerbias(img, path)
+    info_before = _load_centerbias_template.cache_info()
+    prepare_centerbias(img, path)
+    info_after = _load_centerbias_template.cache_info()
+
+    # Second call should hit the cache rather than reload from disk
+    assert info_after.hits == info_before.hits + 1
 
 
 def test_load_image_roundtrip(tmp_path: Path):

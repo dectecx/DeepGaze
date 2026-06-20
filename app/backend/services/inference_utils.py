@@ -6,6 +6,7 @@ Keep deepgaze_pytorch/ pristine; all web-layer helpers live here.
 from __future__ import annotations
 
 import base64
+import functools
 import io
 import logging
 from pathlib import Path
@@ -15,8 +16,6 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import zoom
 from scipy.special import logsumexp
-
-ROOT = Path(__file__).parent.parent.parent.parent  # DeepGaze/
 
 logger = logging.getLogger("dg.inference")
 
@@ -42,12 +41,24 @@ def maybe_resize(image: np.ndarray, max_side: Optional[int]) -> np.ndarray:
 
 # ── Centerbias ────────────────────────────────────────────
 
-def prepare_centerbias(image: np.ndarray, root: Path = ROOT) -> np.ndarray:
-    """Load and resize centerbias; return zero bias if file is missing"""
+@functools.lru_cache(maxsize=4)
+def _load_centerbias_template(path_str: str) -> np.ndarray:
+    """Load and cache the centerbias template array (keyed by path).
+
+    Only successful loads are cached, so a file added after startup is still
+    picked up. The returned array is read-only and must not be mutated.
+    """
+    template = np.load(path_str).astype(np.float64)
+    template.setflags(write=False)
+    return template
+
+
+def prepare_centerbias(image: np.ndarray, centerbias_path: Path) -> np.ndarray:
+    """Resize the (cached) centerbias template to the image; zero bias if missing."""
     h, w = image.shape[:2]
-    centerbias_path = root / "centerbias_mit1003.npy"
-    if centerbias_path.is_file():
-        template = np.load(str(centerbias_path)).astype(np.float64)
+    path = Path(centerbias_path)
+    if path.is_file():
+        template = _load_centerbias_template(str(path))
         cb = zoom(template, (h / template.shape[0], w / template.shape[1]), order=0, mode="nearest")
     else:
         cb = np.zeros((h, w), dtype=np.float64)

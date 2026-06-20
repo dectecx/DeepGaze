@@ -77,7 +77,7 @@ def run_inference_sync(
     if resize and (h, w) != (h0, w0):
         logger.info(f"[Image] Resized to: {w}×{h}")
 
-    centerbias = prepare_centerbias(image, settings.root_dir)
+    centerbias = prepare_centerbias(image, settings.centerbias_path)
     logger.info(f"[Inference] Model: DeepGaze{model_name}, device: {device}")
 
     log_density = run_model(model_name, device, image, centerbias, cached_model, fixations, pixel_per_dva)
