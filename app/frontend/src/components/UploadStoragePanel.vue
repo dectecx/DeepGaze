@@ -118,11 +118,11 @@ defineExpose({ refresh, status })
 
 .cleanup-row { display: flex; gap: 8px; align-items: flex-end; }
 .cleanup-label {
-  flex: 1; display: flex; flex-direction: column; gap: 4px;
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px;
   font-size: 10px; color: var(--text-muted);
 }
 .cleanup-input {
-  height: 30px; box-sizing: border-box;
+  width: 100%; height: 30px; box-sizing: border-box;
   padding: 0 8px; border-radius: var(--radius-sm);
   background: var(--bg-elevated); border: 1px solid var(--border-soft);
   color: var(--text-primary); font-size: 12px; font-family: var(--font-mono);
