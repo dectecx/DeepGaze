@@ -48,10 +48,24 @@ const autoScroll = ref(true)
 
 const contentHeight = computed(() => (collapsed.value ? 0 : Math.max(0, height.value - 36)))
 
-watch(() => props.logs.length, async () => {
+async function scrollLogToBottom() {
   if (!autoScroll.value || collapsed.value || activeTab.value !== 'log') return
   await nextTick()
-  listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: 'smooth' })
+  const el = listEl.value
+  if (!el) return
+  // Wait for layout (wrapped lines, panel height) before snapping to the true bottom.
+  requestAnimationFrame(() => {
+    el.scrollTop = el.scrollHeight
+    requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight
+    })
+  })
+}
+
+watch(() => props.logs.length, () => { scrollLogToBottom() })
+
+watch(activeTab, (tab) => {
+  if (tab === 'log') scrollLogToBottom()
 })
 
 function onLogScroll() {
@@ -126,23 +140,29 @@ defineExpose({ focusTab })
             <input type="checkbox" v-model="autoScroll" />
             <span class="toggle-track"><span class="toggle-thumb"></span></span>
           </label>
-          <button class="btn-icon-dock" type="button" title="Clear log" @click.stop="emit('clearLogs')">
+          <button class="btn-clear-dock" type="button" title="Clear log" @click.stop="emit('clearLogs')">
             <svg width="11" height="11" viewBox="0 0 11 11" fill="none" aria-hidden="true">
               <path d="M2.5 3.5h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
               <path d="M4.2 3.5V2.8a.8.8 0 01.8-.8h1a.8.8 0 01.8.8v.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
               <path d="M3.2 3.5l.4 5.2a.8.8 0 00.8.7h2.2a.8.8 0 00.8-.7l.4-5.2" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
             </svg>
+            <span>Clear</span>
           </button>
         </template>
         <template v-else>
           <button
             v-if="history.length"
-            class="btn-text-dock"
+            class="btn-clear-dock"
             type="button"
             title="Clear session history"
             @click.stop="emit('clearHistory')"
           >
-            Clear
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" aria-hidden="true">
+              <path d="M2.5 3.5h6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <path d="M4.2 3.5V2.8a.8.8 0 01.8-.8h1a.8.8 0 01.8.8v.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+              <path d="M3.2 3.5l.4 5.2a.8.8 0 00.8.7h2.2a.8.8 0 00.8-.7l.4-5.2" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+            </svg>
+            <span>Clear</span>
           </button>
         </template>
       </div>
@@ -286,21 +306,22 @@ defineExpose({ focusTab })
   background: var(--accent-violet);
 }
 
-.btn-icon-dock {
-  display: flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border-radius: 5px;
-  background: rgba(255,255,255,0.04); border: 1px solid var(--border-faint);
-  color: var(--text-muted); cursor: pointer; transition: all 0.2s;
+.btn-clear-dock {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 8px;
+  border-radius: 5px;
+  color: var(--accent-rose);
+  border: 1px solid rgba(244,63,94,0.28);
+  background: rgba(244,63,94,0.08);
+  cursor: pointer; transition: all 0.2s;
+  font-family: var(--font-body); font-size: 10px;
 }
-.btn-icon-dock:hover { background: rgba(251,113,133,0.1); border-color: rgba(251,113,133,0.2); color: var(--accent-rose); }
-
-.btn-text-dock {
-  font-size: 10px; padding: 3px 10px; border-radius: var(--radius-sm);
-  background: transparent; border: 1px solid var(--border-faint);
-  color: var(--text-muted); cursor: pointer; transition: all 0.2s;
-  font-family: var(--font-body);
+.btn-clear-dock span { line-height: 1; }
+.btn-clear-dock:hover {
+  color: #fb7185;
+  border-color: rgba(244,63,94,0.42);
+  background: rgba(244,63,94,0.14);
 }
-.btn-text-dock:hover { color: var(--text-secondary); border-color: var(--border-soft); }
 
 .dock-body {
   flex: 1; min-height: 0;
@@ -313,7 +334,7 @@ defineExpose({ focusTab })
 
 .log-list {
   flex: 1; min-height: 0;
-  overflow-y: auto; padding: 6px 8px;
+  overflow-y: auto; padding: 6px 8px 10px;
   font-family: var(--font-mono); font-size: 10.5px;
   line-height: 1.5;
 }
