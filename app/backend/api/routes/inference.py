@@ -22,6 +22,7 @@ from app.backend.services.image_service import (
     run_batch_inference_sync,
     run_inference_sync,
 )
+from app.backend.services.inference_utils import cuda_available
 from app.backend.services.upload_cleanup import max_total_bytes, uploads_stats
 from app.backend.websocket.manager import manager
 
@@ -29,8 +30,16 @@ logger = logging.getLogger("dg.inference")
 
 router = APIRouter()
 
-_ERROR_RESPONSES = {404: {"model": ErrorResponse}, 500: {"model": ErrorResponse}}
+_ERROR_RESPONSES = {400: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 500: {"model": ErrorResponse}}
 _BATCH_ERROR_RESPONSES = {400: {"model": ErrorResponse}, 500: {"model": ErrorResponse}, 507: {"model": ErrorResponse}}
+
+_CUDA_UNAVAILABLE_MSG = "CUDA device requested but no GPU is available on this server; retry with device='cpu'."
+
+
+def _require_device(device: str) -> None:
+    """Reject a CUDA request early when the server has no usable GPU."""
+    if device == "cuda" and not cuda_available():
+        raise HTTPException(status_code=400, detail=_CUDA_UNAVAILABLE_MSG)
 
 
 def _make_progress_cb(loop: asyncio.AbstractEventLoop):
@@ -56,6 +65,8 @@ async def infer(
     cache=Depends(get_model_cache),
 ) -> InferResponse:
     """Run DeepGaze inference; broadcast inference logs via WebSocket in real time"""
+    _require_device(payload.device)
+
     image_path = resolve_upload_path(payload.file_id)
     if image_path is None:
         raise HTTPException(status_code=404, detail="Image not found; please upload again")
@@ -93,6 +104,8 @@ async def infer_batch(
     cache=Depends(get_model_cache),
 ) -> BatchInferResponse:
     """Run DeepGaze inference on multiple images sequentially; progress via WebSocket"""
+    _require_device(payload.device)
+
     if len(payload.file_ids) > settings.batch_max_files:
         raise HTTPException(status_code=400, detail=f"At most {settings.batch_max_files} images per batch")
 

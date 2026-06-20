@@ -191,6 +191,7 @@ Run DeepGaze inference and return a saliency map.
 **Error responses**
 | Status code | Description |
 |-------------|-------------|
+| 400 | `device: "cuda"` requested but no GPU is available on the server |
 | 404 | file_id not found for the corresponding image |
 | 422 | Invalid request body (e.g. `file_id` is not a valid UUID) |
 | 500 | Inference failed (model load error, etc.) |
@@ -257,7 +258,7 @@ Progress is broadcast via WebSocket (`batch_progress` messages) and inference lo
 **Error responses**
 | Status code | Description |
 |-------------|-------------|
-| 400 | Too many file_ids (exceeds `batch_max_files`, default 20) |
+| 400 | Too many file_ids (exceeds `batch_max_files`, default 20), or `device: "cuda"` requested with no GPU available |
 | 422 | Invalid request body (e.g. a `file_id` is not a valid UUID, or empty list) |
 | 507 | Upload storage already exceeds `upload_max_total_mb`; run cleanup before batch inference |
 | 500 | Batch inference failed (model load error, etc.) |

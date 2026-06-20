@@ -68,6 +68,14 @@ def centerbias_to_tensor(cb: np.ndarray, device: str):
     return torch.from_numpy(cb[np.newaxis].astype(np.float32)).to(device)
 
 
+# ── Device ─────────────────────────────────────────────────
+
+def cuda_available() -> bool:
+    """Return True if a usable CUDA device is present on this machine."""
+    import torch
+    return torch.cuda.is_available()
+
+
 # ── Model dispatch ─────────────────────────────────────────
 
 def run_model(

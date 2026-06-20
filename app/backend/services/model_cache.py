@@ -53,6 +53,9 @@ class ModelLRUCache:
 
     def _load(self, model_name: str, device: str) -> Any:
         import deepgaze_pytorch
+        import torch
+        if device == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError("CUDA requested but no GPU is available on this server")
         logger.info(f"[Cache] Loading DeepGaze{model_name} on {device}...")
         model_map = {
             "I":    deepgaze_pytorch.DeepGazeI,
