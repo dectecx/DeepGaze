@@ -20,17 +20,17 @@ async def lifespan(app: FastAPI):
     print("[Startup] Initializing DeepGaze Web API...")
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
 
-    asyncio.create_task(_warmup())
-    cleanup_task = asyncio.create_task(_cleanup_loop())
+    # ensure_future schedules on the running loop and works across uvicorn versions.
+    # Both tasks are tracked so they can be cancelled cleanly on shutdown.
+    warmup_task = asyncio.ensure_future(_warmup())
+    cleanup_task = asyncio.ensure_future(_cleanup_loop())
 
     yield
 
     # ── Shutdown ──────────────────────────────────────────────
+    warmup_task.cancel()
     cleanup_task.cancel()
-    try:
-        await cleanup_task
-    except asyncio.CancelledError:
-        pass
+    await asyncio.gather(warmup_task, cleanup_task, return_exceptions=True)
     print("[Shutdown] Clearing model cache...")
     model_cache.clear()
 
