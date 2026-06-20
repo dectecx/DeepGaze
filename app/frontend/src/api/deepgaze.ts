@@ -15,8 +15,7 @@ export interface FixationPoint {
   y: number
 }
 
-export interface InferRequest {
-  file_id: string
+export interface InferParams {
   model: 'I' | 'IIE' | 'III' | 'MSDB'
   device: 'cpu' | 'cuda'
   resize: number | null
@@ -26,15 +25,12 @@ export interface InferRequest {
   fixations?: FixationPoint[]
 }
 
-export interface BatchInferRequest {
+export interface InferRequest extends InferParams {
+  file_id: string
+}
+
+export interface BatchInferRequest extends InferParams {
   file_ids: string[]
-  model: 'I' | 'IIE' | 'III' | 'MSDB'
-  device: 'cpu' | 'cuda'
-  resize: number | null
-  pixel_per_dva: number
-  overlay_alpha?: number
-  include_raw_saliency?: boolean
-  fixations?: FixationPoint[]
 }
 
 export interface BatchInferResultItem {
