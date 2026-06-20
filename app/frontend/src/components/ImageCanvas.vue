@@ -310,7 +310,7 @@ onUnmounted(() => resizeObserver.disconnect())
 canvas { display: block; width: 100%; height: auto; }
 .canvas-hint {
   position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
-  background: rgba(7,7,13,0.8);
+  background: var(--bg-inset-deep);
   backdrop-filter: blur(8px);
   color: var(--text-muted);
   font-size: 10.5px; font-family: var(--font-body);
@@ -320,31 +320,30 @@ canvas { display: block; width: 100%; height: auto; }
   letter-spacing: 0.04em;
 }
 .canvas-hint--readonly {
-  color: rgba(167,139,250,0.7);
-  border-color: rgba(167,139,250,0.2);
-  background: rgba(7,7,13,0.85);
+  color: var(--accent-violet);
+  border-color: rgba(167,139,250,0.25);
 }
 .fixation-list {
   display: flex; flex-wrap: wrap; gap: 4px;
   padding: 7px 10px;
-  background: rgba(0,0,0,0.55);
-  border-top: 1px solid var(--border-faint);
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-soft);
   align-items: center;
   backdrop-filter: blur(8px);
 }
 .fixation-tag {
   font-size: 9.5px; font-family: var(--font-mono);
-  background: rgba(167,139,250,0.08);
+  background: rgba(124,58,237,0.10);
   color: var(--text-accent);
   padding: 2px 7px; border-radius: 4px;
-  border: 1px solid rgba(167,139,250,0.12);
+  border: 1px solid rgba(124,58,237,0.18);
 }
 .btn-clear {
   font-size: 10px; font-family: var(--font-body);
-  background: rgba(251,113,133,0.08); border: 1px solid rgba(251,113,133,0.15);
+  background: rgba(225,29,72,0.07); border: 1px solid rgba(225,29,72,0.18);
   color: var(--accent-rose); padding: 2px 9px;
   border-radius: 4px; cursor: pointer; margin-left: auto;
   transition: all 0.2s;
 }
-.btn-clear:hover { background: rgba(251,113,133,0.15); }
+.btn-clear:hover { background: rgba(225,29,72,0.14); }
 </style>
