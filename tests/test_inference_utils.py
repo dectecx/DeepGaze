@@ -78,7 +78,26 @@ def test_density_to_png_bytes_returns_png():
     log_density = np.zeros((16, 16), dtype=np.float64)
     png = density_to_png_bytes(img, log_density, alpha=0.5)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
-    assert len(png) > 100
+    decoded = np.array(Image.open(io.BytesIO(png)).convert("RGB"))
+    assert decoded.shape == (16, 16, 3)
+
+
+def test_density_to_png_bytes_matches_input_dimensions():
+    # Non-square image to catch any width/height transposition or tight-crop drift
+    img = np.full((20, 35, 3), 100, dtype=np.uint8)
+    log_density = np.random.randn(20, 35).astype(np.float64)
+    png = density_to_png_bytes(img, log_density, alpha=0.5)
+    out = np.array(Image.open(io.BytesIO(png)))
+    assert out.shape[:2] == img.shape[:2]
+
+
+def test_density_to_png_bytes_alpha_zero_keeps_original():
+    img = np.full((10, 10, 3), 128, dtype=np.uint8)
+    log_density = np.random.randn(10, 10).astype(np.float64)
+    png = density_to_png_bytes(img, log_density, alpha=0.0)
+    out = np.array(Image.open(io.BytesIO(png)).convert("RGB"))
+    # With alpha=0 the overlay contributes nothing; output equals the original
+    assert np.allclose(out, img, atol=1)
 
 
 def test_density_to_png_b64_wraps_overlay():

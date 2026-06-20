@@ -136,25 +136,31 @@ def run_model(
 # ── Visualization ────────────────────────────────────────────────
 
 def density_to_png_bytes(image: np.ndarray, log_density: np.ndarray, alpha: float = 0.5) -> bytes:
-    """Overlay saliency map on original image and return PNG bytes"""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    """Alpha-blend a jet-colormap saliency map over the original image → PNG bytes.
 
-    saliency = np.exp(log_density)
-    saliency = (saliency - saliency.min()) / (saliency.max() - saliency.min() + 1e-8)
+    Uses numpy/PIL (no matplotlib figure): output dimensions exactly match the
+    input image, so they stay consistent with the width/height returned by the API.
+    """
+    import matplotlib.cm as cm
 
-    fig, ax = plt.subplots(figsize=(image.shape[1] / 100, image.shape[0] / 100), dpi=100)
-    ax.imshow(image)
-    ax.imshow(saliency, cmap="jet", alpha=alpha, vmin=0, vmax=1)
-    ax.axis("off")
-    plt.tight_layout(pad=0)
+    norm = _normalize_saliency(log_density)
+    h, w = image.shape[:2]
+    if norm.shape != (h, w):
+        # Safety net: model output should already match, but resize if it ever differs
+        norm = (
+            np.asarray(Image.fromarray((norm * 255).astype(np.uint8)).resize((w, h), Image.BILINEAR))
+            .astype(np.float64)
+            / 255.0
+        )
+
+    jet_rgb = cm.jet(norm)[..., :3]  # (H, W, 3) in [0, 1]
+    base = image.astype(np.float64) / 255.0
+    blended = (1.0 - alpha) * base + alpha * jet_rgb
+    out = (blended * 255.0).clip(0, 255).astype(np.uint8)
 
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", pad_inches=0, dpi=100)
-    plt.close(fig)
-    buf.seek(0)
-    return buf.read()
+    Image.fromarray(out).save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def image_to_png_b64(image: np.ndarray) -> str:
