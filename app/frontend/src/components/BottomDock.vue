@@ -45,8 +45,39 @@ const { collapsed, height, startDrag, toggle } = useResizablePanel({
 
 const listEl = ref<HTMLElement | null>(null)
 const autoScroll = ref(true)
+const unseenErrors = ref(0)
+const unseenWarns = ref(0)
 
 const contentHeight = computed(() => (collapsed.value ? 0 : Math.max(0, height.value - 36)))
+
+const hasUnseenAlerts = computed(() => unseenErrors.value > 0 || unseenWarns.value > 0)
+const unseenWarnOnly = computed(() => hasUnseenAlerts.value && unseenErrors.value === 0)
+
+const alertBadge = computed(() => {
+  if (unseenErrors.value > 0) {
+    return { level: 'error' as const, count: unseenErrors.value }
+  }
+  if (unseenWarns.value > 0) {
+    return { level: 'warn' as const, count: unseenWarns.value }
+  }
+  return null
+})
+
+function isLogInView() {
+  return activeTab.value === 'log' && !collapsed.value && autoScroll.value
+}
+
+function markAlertsSeen() {
+  unseenErrors.value = 0
+  unseenWarns.value = 0
+}
+
+function notifyAlert(level: 'warn' | 'error') {
+  if (isLogInView()) return
+  if (level === 'error') unseenErrors.value++
+  else unseenWarns.value++
+  if (collapsed.value) toggle()
+}
 
 async function scrollLogToBottom() {
   if (!autoScroll.value || collapsed.value || activeTab.value !== 'log') return
@@ -62,21 +93,40 @@ async function scrollLogToBottom() {
   })
 }
 
-watch(() => props.logs.length, () => { scrollLogToBottom() })
+watch(() => props.logs.length, (len, oldLen = 0) => {
+  if (len === 0) {
+    markAlertsSeen()
+    return
+  }
+  if (len > oldLen) {
+    const last = props.logs[len - 1]
+    if (last?.level === 'error' || last?.level === 'warn') {
+      notifyAlert(last.level)
+    }
+  }
+  scrollLogToBottom()
+})
 
 watch(activeTab, (tab) => {
-  if (tab === 'log') scrollLogToBottom()
+  if (tab === 'log') {
+    markAlertsSeen()
+    scrollLogToBottom()
+  }
 })
 
 function onLogScroll() {
   if (!listEl.value) return
   const { scrollTop, scrollHeight, clientHeight } = listEl.value
   autoScroll.value = scrollHeight - scrollTop - clientHeight < 40
+  if (autoScroll.value && activeTab.value === 'log' && !collapsed.value) {
+    markAlertsSeen()
+  }
 }
 
 function setTab(tab: DockTab) {
   activeTab.value = tab
   try { localStorage.setItem(TAB_KEY, tab) } catch { /* ignore */ }
+  if (tab === 'log') markAlertsSeen()
   if (collapsed.value) toggle()
 }
 
@@ -113,12 +163,22 @@ defineExpose({ focusTab })
           type="button"
           role="tab"
           class="dock-tab"
-          :class="{ active: activeTab === 'log' }"
+          :class="{
+            active: activeTab === 'log',
+            'has-unseen-alerts': hasUnseenAlerts,
+            'unseen-warn-only': unseenWarnOnly,
+          }"
           :aria-selected="activeTab === 'log'"
           @click="onTabClick('log', $event)"
         >
           <span class="dock-tab-label">Log</span>
-          <span class="dock-tab-count">{{ logs.length }}</span>
+          <span
+            v-if="alertBadge"
+            class="dock-tab-alert"
+            :class="alertBadge.level"
+            :title="alertBadge.level === 'error' ? 'Unread errors' : 'Unread warnings'"
+          >{{ alertBadge.count }}</span>
+          <span v-else class="dock-tab-count">{{ logs.length }}</span>
         </button>
         <button
           type="button"
@@ -175,6 +235,9 @@ defineExpose({ focusTab })
         </p>
         <div v-for="(log, i) in logs" :key="i" class="log-row" :class="log.level">
           <span class="log-time">{{ log.time }}</span>
+          <span v-if="log.level !== 'info'" class="log-level" :class="log.level">
+            {{ log.level === 'error' ? 'ERR' : 'WRN' }}
+          </span>
           <span class="log-text">{{ log.text }}</span>
         </div>
       </div>
@@ -273,6 +336,45 @@ defineExpose({ focusTab })
 }
 .dock-tab.active .dock-tab-count { color: var(--text-secondary); }
 
+.dock-tab.has-unseen-alerts::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: var(--accent-rose);
+  animation: dock-tab-alert-bar 1.2s ease-in-out infinite;
+  z-index: 1;
+}
+.dock-tab.has-unseen-alerts.unseen-warn-only::before {
+  background: #fbbf24;
+}
+.dock-tab.has-unseen-alerts {
+  color: var(--text-secondary);
+}
+
+.dock-tab-alert {
+  font-size: 9px; min-width: 16px; padding: 1px 5px;
+  border-radius: 8px; font-weight: 600; text-align: center;
+  animation: alert-badge-pulse 1.2s ease-in-out infinite;
+}
+.dock-tab-alert.error {
+  background: rgba(244,63,94,0.28);
+  color: #fb7185;
+  box-shadow: 0 0 0 1px rgba(244,63,94,0.35);
+}
+.dock-tab-alert.warn {
+  background: rgba(251,191,36,0.22);
+  color: #fbbf24;
+  box-shadow: 0 0 0 1px rgba(251,191,36,0.3);
+}
+
+@keyframes dock-tab-alert-bar {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+@keyframes alert-badge-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+  50% { transform: scale(1.06); }
+}
+
 .dock-controls {
   display: flex; align-items: center; gap: 8px;
   padding: 0 10px; margin-left: auto; flex-shrink: 0;
@@ -346,9 +448,31 @@ defineExpose({ focusTab })
 .log-row {
   display: flex; gap: 8px; padding: 2px 10px;
   border-radius: 3px; transition: background 0.15s;
+  border-left: 2px solid transparent;
 }
 .log-row:hover { background: var(--bg-surface); }
+.log-row.warn {
+  background: rgba(251,191,36,0.06);
+  border-left-color: var(--log-warn);
+}
+.log-row.error {
+  background: rgba(244,63,94,0.08);
+  border-left-color: var(--log-error);
+}
 .log-time { color: var(--text-muted); flex-shrink: 0; user-select: none; font-size: 9.5px; opacity: 0.6; }
+.log-level {
+  flex-shrink: 0; align-self: flex-start; margin-top: 1px;
+  font-size: 8px; font-weight: 700; letter-spacing: 0.06em;
+  padding: 1px 4px; border-radius: 3px; line-height: 1.3;
+}
+.log-level.warn {
+  color: var(--log-warn);
+  background: rgba(251,191,36,0.12);
+}
+.log-level.error {
+  color: var(--log-error);
+  background: rgba(244,63,94,0.14);
+}
 .log-text { white-space: pre-wrap; word-break: break-all; }
 .log-row.info  .log-text { color: var(--log-info); }
 .log-row.warn  .log-text { color: var(--log-warn); }
