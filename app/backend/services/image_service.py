@@ -14,8 +14,6 @@ import numpy as np
 from PIL import Image
 
 from app.backend.core.config import settings
-
-logger = logging.getLogger("dg.inference")
 from app.backend.services.inference_utils import (
     density_to_png_b64,
     density_to_raw_png_b64,
@@ -25,6 +23,8 @@ from app.backend.services.inference_utils import (
     prepare_centerbias,
     run_model,
 )
+
+logger = logging.getLogger("dg.inference")
 
 
 # Allowed stored extensions, keyed by the format PIL detects from the bytes.
