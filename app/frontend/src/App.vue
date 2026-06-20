@@ -145,6 +145,14 @@ async function runInfer() {
   } catch (e: any) { addLog(`[錯誤] ${e.response?.data?.error ?? e.message}`, 'error')
   } finally { loading.value = false }
 }
+
+function downloadSaliency() {
+  if (!saliencySrc.value) return
+  const a = document.createElement('a')
+  a.href = saliencySrc.value
+  a.download = `${imageFilename.value}_saliency_${config.value.model}.png`
+  a.click()
+}
 </script>
 
 <template>
@@ -246,9 +254,17 @@ async function runInfer() {
       </aside>
 
       <section class="workspace">
-        <div v-if="imageSrc" class="tab-bar">
-          <button :class="{ active: viewTab === 'original' }" @click="viewTab = 'original'">原始</button>
-          <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">顯著圖</button>
+        <div v-if="imageSrc" class="tab-row">
+          <div class="tab-bar">
+            <button :class="{ active: viewTab === 'original' }" @click="viewTab = 'original'">原始</button>
+            <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">顯著圖</button>
+          </div>
+          <button v-if="saliencySrc" class="btn-download" title="下載顯著圖" @click="downloadSaliency">
+            <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+              <path d="M7.5 2v7.5M4.5 6.5L7.5 9.5l3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M2.5 11.5v1a1 1 0 001 1h8a1 1 0 001-1v-1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+          </button>
         </div>
 
         <div v-if="!imageSrc" class="empty-state">
@@ -461,12 +477,28 @@ async function runInfer() {
   position: relative;
 }
 
+.tab-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 14px; flex-shrink: 0;
+}
 .tab-bar {
-  display: flex; gap: 1px; margin-bottom: 14px; flex-shrink: 0;
+  display: flex; gap: 1px;
   background: var(--bg-surface);
   border-radius: var(--radius-sm);
   padding: 3px; width: fit-content;
   border: 1px solid var(--border-faint);
+}
+.btn-download {
+  display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-faint);
+  color: var(--text-secondary);
+  transition: all 0.2s ease;
+}
+.btn-download:hover {
+  background: var(--bg-elevated); color: var(--accent-violet);
+  border-color: rgba(167,139,250,0.28);
 }
 .tab-bar button {
   font-size: 11.5px; padding: 4px 14px;
