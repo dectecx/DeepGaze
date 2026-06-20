@@ -183,10 +183,19 @@ function resetBatchState() {
   batchResults.value = []
 }
 
+function genId(): string {
+  // crypto.randomUUID() is only available in secure contexts (HTTPS / localhost);
+  // fall back to a timestamp + random suffix when accessed over plain HTTP by IP.
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 function pushHistory(entry: Omit<InferHistoryItem, 'id' | 'timestamp'>) {
   const item: InferHistoryItem = {
     ...entry,
-    id: crypto.randomUUID(),
+    id: genId(),
     timestamp: Date.now(),
   }
   history.value.unshift(item)
