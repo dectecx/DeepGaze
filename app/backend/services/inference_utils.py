@@ -76,29 +76,37 @@ def run_model(
     centerbias: np.ndarray,
     fixations: list[dict[str, Any]] | None = None,
     pixel_per_dva: float = 35.0,
+    cached_model=None,
 ) -> np.ndarray:
     """
-    Run DeepGaze inference and return log_density numpy array.
+    Run DeepGaze inference; return log_density numpy array.
+    If cached_model is provided, use it directly (no download / instantiation).
     Supports: I / IIE / III / MSDB
     """
     import torch
-    import deepgaze_pytorch
 
     img_t = image_to_tensor(image, device)
     cb_t = centerbias_to_tensor(centerbias, device)
     h, w = image.shape[:2]
 
-    with torch.no_grad():
-        if model_name == "I":
-            model = deepgaze_pytorch.DeepGazeI(pretrained=True).eval().to(device)
-            log_density = model(img_t, cb_t).squeeze().cpu().numpy()
+    def _load(cls):
+        return cls(pretrained=True).eval().to(device)
 
-        elif model_name == "IIE":
-            model = deepgaze_pytorch.DeepGazeIIE(pretrained=True).eval().to(device)
+    with torch.no_grad():
+        if model_name in ("I", "IIE"):
+            if cached_model is None:
+                import deepgaze_pytorch
+                model = _load(deepgaze_pytorch.DeepGazeI if model_name == "I" else deepgaze_pytorch.DeepGazeIIE)
+            else:
+                model = cached_model
             log_density = model(img_t, cb_t).squeeze().cpu().numpy()
 
         elif model_name == "III":
-            model = deepgaze_pytorch.DeepGazeIII(pretrained=True).eval().to(device)
+            if cached_model is None:
+                import deepgaze_pytorch
+                model = _load(deepgaze_pytorch.DeepGazeIII)
+            else:
+                model = cached_model
             if fixations:
                 fx = np.array([f["x"] for f in fixations], dtype=np.float32)
                 fy = np.array([f["y"] for f in fixations], dtype=np.float32)
@@ -111,7 +119,11 @@ def run_model(
             log_density = model(img_t, cb_t, x_hist, y_hist).squeeze().cpu().numpy()
 
         elif model_name == "MSDB":
-            model = deepgaze_pytorch.DeepGazeMSDB(pretrained=True).eval().to(device)
+            if cached_model is None:
+                import deepgaze_pytorch
+                model = _load(deepgaze_pytorch.DeepGazeMSDB)
+            else:
+                model = cached_model
             log_density = model(img_t, cb_t, pixel_per_dva=pixel_per_dva, dataset=None).squeeze().cpu().numpy()
 
         else:

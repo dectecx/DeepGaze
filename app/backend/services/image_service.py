@@ -4,7 +4,6 @@ Handles upload, resize, centerbias preparation, saliency composition, and relate
 """
 from __future__ import annotations
 
-import base64
 import io
 import uuid
 from pathlib import Path
@@ -57,10 +56,7 @@ def run_inference_sync(
     overlay_alpha: float = 0.5,
     include_raw_saliency: bool = False,
 ) -> dict:
-    """
-    Run inference synchronously (call inside asyncio.to_thread).
-    If cached_model is None, reload model on each call (legacy behavior).
-    """
+    """Run inference synchronously (call inside asyncio.to_thread)."""
     image = load_image(image_path)
     h0, w0 = image.shape[:2]
     print(f"[Image] Original size: {w0}×{h0}")
@@ -73,36 +69,7 @@ def run_inference_sync(
     centerbias = prepare_centerbias(image, settings.root_dir)
     print(f"[Inference] Model: DeepGaze{model_name}, device: {device}")
 
-    if cached_model is not None:
-        import torch
-        import deepgaze_pytorch
-
-        img_t_fn = __import__("app.backend.services.inference_utils", fromlist=["image_to_tensor"]).image_to_tensor
-        cb_t_fn  = __import__("app.backend.services.inference_utils", fromlist=["centerbias_to_tensor"]).centerbias_to_tensor
-        img_t = img_t_fn(image, device)
-        cb_t  = cb_t_fn(centerbias, device)
-
-        with torch.no_grad():
-            if model_name in ("I", "IIE"):
-                log_density = cached_model(img_t, cb_t).squeeze().cpu().numpy()
-            elif model_name == "III":
-                if fixations:
-                    fx = np.array([f["x"] for f in fixations], dtype=np.float32)
-                    fy = np.array([f["y"] for f in fixations], dtype=np.float32)
-                else:
-                    print("[Note] No fixation history provided; using image center as starting point")
-                    fx = np.array([w / 2], dtype=np.float32)
-                    fy = np.array([h / 2], dtype=np.float32)
-                import torch as _t
-                x_hist = _t.tensor([fx[cached_model.included_fixations]], dtype=_t.float32).to(device)
-                y_hist = _t.tensor([fy[cached_model.included_fixations]], dtype=_t.float32).to(device)
-                log_density = cached_model(img_t, cb_t, x_hist, y_hist).squeeze().cpu().numpy()
-            elif model_name == "MSDB":
-                log_density = cached_model(img_t, cb_t, pixel_per_dva=pixel_per_dva, dataset=None).squeeze().cpu().numpy()
-            else:
-                raise ValueError(f"Unknown model: {model_name}")
-    else:
-        log_density = run_model(model_name, device, image, centerbias, fixations, pixel_per_dva)
+    log_density = run_model(model_name, device, image, centerbias, fixations, pixel_per_dva, cached_model)
 
     print("[Done] Inference complete; generating saliency map...")
     result = {
