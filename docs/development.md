@@ -150,3 +150,14 @@ This is expected. The first inference downloads pretrained weights from GitHub R
 ### Q: `cuda_available: false` but I have a GPU
 
 Confirm you installed the PyTorch build for your CUDA version: `pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121`
+
+---
+
+## Running Tests
+
+```bash
+pip install -r app/backend/requirements-dev.txt
+python -m pytest tests/ -v
+```
+
+Tests cover pure-Python utilities (`inference_utils`, `upload_cleanup`, `image_service`) and do not require a GPU or downloaded model weights.

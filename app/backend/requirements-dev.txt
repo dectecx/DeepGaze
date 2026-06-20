@@ -1,0 +1,2 @@
+# Dev / test dependencies (install after app/backend/requirements.txt)
+pytest>=8.0.0

@@ -1,0 +1,96 @@
+"""Tests for inference_utils (no GPU / model weights required)."""
+from __future__ import annotations
+
+import base64
+import io
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+from scipy.special import logsumexp
+
+from app.backend.services.inference_utils import (
+    density_to_png_b64,
+    density_to_png_bytes,
+    image_to_png_b64,
+    image_to_tensor,
+    load_image,
+    maybe_resize,
+    prepare_centerbias,
+)
+
+
+def test_maybe_resize_no_resize():
+    img = np.zeros((100, 200, 3), dtype=np.uint8)
+    result = maybe_resize(img, max_side=None)
+    assert result.shape == img.shape
+
+
+def test_maybe_resize_scales_long_side():
+    img = np.zeros((100, 500, 3), dtype=np.uint8)
+    result = maybe_resize(img, max_side=200)
+    assert max(result.shape[:2]) == 200
+
+
+def test_maybe_resize_unchanged_when_within_limit():
+    img = np.zeros((100, 180, 3), dtype=np.uint8)
+    result = maybe_resize(img, max_side=200)
+    assert result.shape == img.shape
+
+
+def test_prepare_centerbias_no_file(tmp_path: Path):
+    img = np.zeros((64, 64, 3), dtype=np.uint8)
+    cb = prepare_centerbias(img, root=tmp_path)
+    assert cb.shape == (64, 64)
+    assert cb.dtype == np.float64
+    assert np.isclose(np.exp(cb).sum(), 1.0)
+
+
+def test_prepare_centerbias_with_file(tmp_path: Path):
+    template = np.ones((32, 32), dtype=np.float64)
+    np.save(tmp_path / "centerbias_mit1003.npy", template)
+    img = np.zeros((64, 64, 3), dtype=np.uint8)
+    cb = prepare_centerbias(img, root=tmp_path)
+    assert cb.shape == (64, 64)
+    assert np.isclose(logsumexp(cb), 0.0, atol=1e-6)
+
+
+def test_load_image_roundtrip(tmp_path: Path):
+    path = tmp_path / "sample.png"
+    arr = np.full((8, 12, 3), 128, dtype=np.uint8)
+    Image.fromarray(arr).save(path)
+    loaded = load_image(path)
+    assert loaded.shape == (8, 12, 3)
+    assert loaded.dtype == np.uint8
+
+
+def test_image_to_png_b64_returns_data_uri():
+    img = np.zeros((4, 4, 3), dtype=np.uint8)
+    uri = image_to_png_b64(img)
+    assert uri.startswith("data:image/png;base64,")
+    raw = base64.b64decode(uri.split(",", 1)[1])
+    assert raw[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_density_to_png_bytes_returns_png():
+    img = np.zeros((16, 16, 3), dtype=np.uint8)
+    log_density = np.zeros((16, 16), dtype=np.float64)
+    png = density_to_png_bytes(img, log_density, alpha=0.5)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(png) > 100
+
+
+def test_density_to_png_b64_wraps_overlay():
+    img = np.zeros((8, 8, 3), dtype=np.uint8)
+    log_density = np.random.randn(8, 8).astype(np.float64)
+    uri = density_to_png_b64(img, log_density, alpha=0.3)
+    assert uri.startswith("data:image/png;base64,")
+
+
+def test_image_to_tensor_shape_and_dtype():
+    torch = pytest.importorskip("torch")
+    img = np.ones((10, 20, 3), dtype=np.uint8)
+    tensor = image_to_tensor(img, "cpu")
+    assert tensor.shape == (1, 3, 10, 20)
+    assert tensor.dtype == torch.float32
