@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     upload_max_total_mb: int = 100
     upload_max_file_mb: int = 20
 
+    # WebSocket log broadcast: per-client queue depth and per-send timeout.
+    # A slow client's queue drops the oldest message past the cap; a send that
+    # exceeds the timeout drops that client.
+    ws_log_queue_maxsize: int = Field(1000, ge=1, description="Max queued messages per WebSocket client")
+    ws_send_timeout_seconds: float = Field(10.0, gt=0, description="Per-message WebSocket send timeout (seconds)")
+
     @field_validator("upload_dir", mode="before")
     @classmethod
     def _ensure_upload_dir(cls, v: Path) -> Path:

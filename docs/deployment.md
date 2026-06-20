@@ -53,6 +53,8 @@ Set in the `environment` block of `docker-compose.yml`, or copy `app/backend/.en
 | `UPLOAD_CLEANUP_INTERVAL_SECONDS` | `3600` | Background cleanup interval |
 | `UPLOAD_MAX_TOTAL_MB` | `100` | Total upload storage cap |
 | `UPLOAD_MAX_FILE_MB` | `20` | Max single upload file size |
+| `WS_LOG_QUEUE_MAXSIZE` | `1000` | Max queued log messages per WebSocket client |
+| `WS_SEND_TIMEOUT_SECONDS` | `10.0` | Per-message WebSocket send timeout |
 | `CORS_ORIGINS` | `["http://localhost:5173", ...]` | Allowed frontend origins |
 
 See `app/backend/.env.example` for path overrides and full comments.

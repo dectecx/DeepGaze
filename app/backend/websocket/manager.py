@@ -17,6 +17,8 @@ import asyncio
 
 from fastapi import WebSocket
 
+from app.backend.core.config import settings
+
 _DEFAULT_QUEUE_MAXSIZE = 1000
 _DEFAULT_SEND_TIMEOUT = 10.0
 
@@ -94,5 +96,8 @@ class ConnectionManager:
             pass
 
 
-# Global singleton
-manager = ConnectionManager()
+# Global singleton (queue depth / send timeout are deployment-configurable)
+manager = ConnectionManager(
+    queue_maxsize=settings.ws_log_queue_maxsize,
+    send_timeout=settings.ws_send_timeout_seconds,
+)
