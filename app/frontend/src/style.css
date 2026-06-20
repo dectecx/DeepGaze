@@ -57,6 +57,11 @@ html.dark, html:not(.light) {
   --scrim:        rgba(7, 7, 13, 0.55);
   --scrim-soft:   rgba(7, 7, 13, 0.35);
   --scrim-error:  rgba(40, 7, 13, 0.65);
+
+  /* Log level text colors (tuned for dark background) */
+  --log-info:  rgba(147, 197, 253, 0.9);
+  --log-warn:  rgba(252, 211, 77, 0.9);
+  --log-error: rgba(252, 165, 165, 0.9);
 }
 
 /* ═══════════════════════════════════════════
@@ -97,6 +102,11 @@ html.light {
   --scrim:        rgba(244, 242, 250, 0.66);
   --scrim-soft:   rgba(244, 242, 250, 0.45);
   --scrim-error:  rgba(225, 29, 72, 0.16);
+
+  /* Log level text colors (darkened for contrast on the light background) */
+  --log-info:  #1e3a8a;
+  --log-warn:  #b45309;
+  --log-error: #be123c;
 }
 
 /* ── Reset ── */

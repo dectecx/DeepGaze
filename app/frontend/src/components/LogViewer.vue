@@ -209,13 +209,9 @@ function onScroll() {
 .log-time { color: var(--text-muted); flex-shrink: 0; user-select: none; font-size: 9.5px; opacity: 0.6; }
 .log-text { white-space: pre-wrap; word-break: break-all; }
 
-.log-row.info  .log-text { color: rgba(147, 197, 253, 0.9); }
-.log-row.warn  .log-text { color: rgba(252, 211, 77,  0.9); }
-.log-row.error .log-text { color: rgba(252, 165, 165, 0.9); }
-
-/* Light mode needs darker, higher-contrast text on the light background. */
-:global(html.light) .log-row.info  .log-text { color: #1e3a8a; font-weight: 500; }
-:global(html.light) .log-row.warn  .log-text { color: #b45309; }
-:global(html.light) .log-row.error .log-text { color: #be123c; }
+.log-row.info  .log-text { color: var(--log-info); }
+.log-row.warn  .log-text { color: var(--log-warn); }
+.log-row.error .log-text { color: var(--log-error); }
+:global(html.light) .log-row.info .log-text { font-weight: 500; }
 :global(html.light) .log-time { opacity: 0.85; }
 </style>
