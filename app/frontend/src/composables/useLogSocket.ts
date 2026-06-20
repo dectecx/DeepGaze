@@ -17,7 +17,7 @@ export function useLogSocket(url: string) {
   let batchProgressHandler: ((p: BatchProgress) => void) | null = null
 
   function now() {
-    return new Date().toLocaleTimeString('zh-TW', { hour12: false })
+    return new Date().toLocaleTimeString(undefined, { hour12: false })
   }
 
   function addLog(text: string, level: LogEntry['level'] = 'info') {

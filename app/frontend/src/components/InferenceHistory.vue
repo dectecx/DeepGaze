@@ -28,7 +28,7 @@ const emit = defineEmits<{
 }>()
 
 function formatTime(ts: number) {
-  return new Date(ts).toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit' })
+  return new Date(ts).toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit' })
 }
 </script>
 
