@@ -1,13 +1,13 @@
-﻿# API 文件
+﻿# API Reference
 
-## 基礎資訊
+## Basic Information
 
-| 項目 | 值 |
-|------|-----|
+| Item | Value |
+|------|-------|
 | Base URL | `http://localhost:8000` |
-| 格式 | JSON |
-| 文件 UI | `http://localhost:8000/docs`（Swagger）|
-| 替代文件 | `http://localhost:8000/redoc` |
+| Format | JSON |
+| Docs UI | `http://localhost:8000/docs` (Swagger) |
+| Alternative docs | `http://localhost:8000/redoc` |
 
 ---
 
@@ -15,9 +15,9 @@
 
 ### GET /api/health
 
-健康檢查。
+Health check.
 
-**回應**
+**Response**
 ```json
 { "status": "ok" }
 ```
@@ -26,9 +26,9 @@
 
 ### GET /api/system
 
-查詢系統資訊（CUDA / Python / Torch 版本）。
+Query system information (CUDA / Python / Torch versions).
 
-**回應**
+**Response**
 ```json
 {
   "cuda_available": false,
@@ -40,16 +40,33 @@
 
 ---
 
+### GET /api/models
+
+Query which models are currently cached in memory.
+
+**Response**
+```json
+{
+  "cached": [
+    { "model": "IIE", "device": "cpu" }
+  ],
+  "cache_size": 1,
+  "max_size": 2
+}
+```
+
+---
+
 ### POST /api/upload
 
-上傳圖片，回傳 `file_id` 供後續推論使用。
+Upload an image and return a `file_id` for subsequent inference.
 
-**請求**：`multipart/form-data`
-| 欄位 | 類型 | 說明 |
-|------|------|------|
-| `file` | File | 圖片檔案（JPG / PNG / WEBP 等） |
+**Request**: `multipart/form-data`
+| Field | Type | Description |
+|-------|------|-------------|
+| `file` | File | Image file (JPG / PNG / WEBP, etc.) |
 
-**回應**
+**Response**
 ```json
 {
   "file_id": "550e8400-e29b-41d4-a716-446655440000",
@@ -65,9 +82,9 @@
 
 ### POST /api/infer
 
-執行 DeepGaze 推論，回傳眼動預測圖。
+Run DeepGaze inference and return a saliency map.
 
-**請求**（JSON）
+**Request** (JSON)
 ```json
 {
   "file_id": "550e8400-e29b-41d4-a716-446655440000",
@@ -79,16 +96,16 @@
 }
 ```
 
-| 欄位 | 類型 | 預設 | 說明 |
-|------|------|------|------|
-| `file_id` | string | 必填 | `upload` 端點回傳的 ID |
-| `model` | `"I" \| "IIE" \| "III" \| "MSDB"` | `"IIE"` | DeepGaze 版本 |
-| `device` | `"cpu" \| "cuda"` | `"cpu"` | 推論裝置 |
-| `resize` | int \| null | `null` | 長邊最大像素，null 不縮放 |
-| `pixel_per_dva` | float | `35.0` | 每視角度像素（MSDB 必填） |
-| `fixations` | `[{x, y}]` | `[]` | 眼動歷史（III 模型使用） |
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `file_id` | string | required | ID returned by the `upload` endpoint |
+| `model` | `"I" \| "IIE" \| "III" \| "MSDB"` | `"IIE"` | DeepGaze version |
+| `device` | `"cpu" \| "cuda"` | `"cpu"` | Inference device |
+| `resize` | int \| null | `null` | Max pixels on the long edge; null means no resize |
+| `pixel_per_dva` | float | `35.0` | Pixels per degree of visual angle (required for MSDB) |
+| `fixations` | `[{x, y}]` | `[]` | Fixation history (used by III model) |
 
-**回應**
+**Response**
 ```json
 {
   "original": "data:image/png;base64,...",
@@ -98,11 +115,11 @@
 }
 ```
 
-**錯誤回應**
-| 狀態碼 | 說明 |
-|--------|------|
-| 404 | file_id 找不到對應圖片 |
-| 500 | 推論失敗（模型載入錯誤等） |
+**Error responses**
+| Status code | Description |
+|-------------|-------------|
+| 404 | file_id not found for the corresponding image |
+| 500 | Inference failed (model load error, etc.) |
 
 ---
 
@@ -110,37 +127,37 @@
 
 ### WS /ws/log
 
-即時推論 Log 串流。
+Real-time inference log stream.
 
-**連線方式**（JavaScript）
+**Connection** (JavaScript)
 ```javascript
 const ws = new WebSocket('ws://localhost:8000/ws/log')
 ws.onmessage = (e) => {
   const msg = JSON.parse(e.data)
   // msg.type === 'log'
   // msg.level === 'info' | 'warn' | 'error'
-  // msg.text === '[推論] 模型：DeepGazeIIE...'
+  // msg.text === '[Inference] Model: DeepGazeIIE...'
 }
 ```
 
-**訊息格式**
+**Message format**
 ```json
 {
   "type": "log",
   "level": "info",
-  "text": "[推論] 模型：DeepGazeIIE，裝置：cpu"
+  "text": "[Inference] Model: DeepGazeIIE, device: cpu"
 }
 ```
 
-Level 值：`info`、`warn`、`error`
+Level values: `info`, `warn`, `error`
 
 ---
 
-## 模型說明
+## Model Reference
 
-| 模型 | 類別 | 特點 | 需要 fixations | 需要 pixel_per_dva |
-|------|------|------|:---:|:---:|
-| `I` | 空間顯著性 | 輕量，AlexNet 骨幹 | ✗ | ✗ |
-| `IIE` | 空間顯著性 | 高精度，4 骨幹集成 | ✗ | ✗ |
-| `III` | 掃視路徑 | 依賴眼動歷史預測下一注視點 | ✓ | ✗ |
-| `MSDB` | 空間顯著性 | 多尺度，CLIP+DINOv2 | ✗ | ✓ |
+| Model | Category | Features | Requires fixations | Requires pixel_per_dva |
+|-------|----------|----------|:------------------:|:----------------------:|
+| `I` | Spatial saliency | Lightweight, AlexNet backbone | ✗ | ✗ |
+| `IIE` | Spatial saliency | High accuracy, 4-backbone ensemble | ✗ | ✗ |
+| `III` | Scanpath | Predicts next fixation from fixation history | ✓ | ✗ |
+| `MSDB` | Spatial saliency | Multi-scale, CLIP+DINOv2 | ✗ | ✓ |

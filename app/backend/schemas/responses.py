@@ -1,5 +1,5 @@
 ﻿"""
-回應 Schema（Pydantic v2）
+Response schemas (Pydantic v2)
 """
 from __future__ import annotations
 
@@ -19,17 +19,28 @@ class SystemResponse(BaseModel):
     torch_version: str
 
 
+class CachedModelEntry(BaseModel):
+    model: str
+    device: str
+
+
+class ModelsStatusResponse(BaseModel):
+    cached: list[CachedModelEntry]
+    cache_size: int
+    max_size: int
+
+
 class UploadResponse(BaseModel):
     file_id: str
     filename: str
     width: int
     height: int
-    preview: str = Field(..., description="data:image/png;base64,... 預覽圖")
+    preview: str = Field(..., description="data:image/png;base64,... preview image")
     path: str
 
 
 class InferResponse(BaseModel):
-    original: str = Field(..., description="data:image/png;base64,... 原圖（可能已縮放）")
-    saliency: str = Field(..., description="data:image/png;base64,... 眼動預測圖疊加結果")
+    original: str = Field(..., description="data:image/png;base64,... original image (possibly resized)")
+    saliency: str = Field(..., description="data:image/png;base64,... saliency overlay result")
     width: int
     height: int
