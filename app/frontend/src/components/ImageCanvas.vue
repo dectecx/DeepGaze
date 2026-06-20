@@ -24,6 +24,7 @@ const emit = defineEmits<{
 
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const containerEl = ref<HTMLDivElement | null>(null)
+const stageEl = ref<HTMLDivElement | null>(null)
 
 // Scale ratio (canvas display size / actual image size)
 const scale = ref(1)
@@ -79,10 +80,25 @@ function imageToCanvas(ix: number, iy: number): { x: number; y: number } {
 }
 
 // ── Compute scale ratio ──────────────────────────────────────────
+// The canvas backing buffer is sized to the on-screen display size so drawImage
+// renders the source image at display resolution. In fill-width mode that is the
+// container width; in fit-to-view mode the image is bounded by BOTH the available
+// width and height (aspect preserved), so a tall image is not given an oversized
+// buffer that CSS then has to resample.
 function computeScale() {
-  if (!containerEl.value || !props.width) return
+  if (!containerEl.value || !props.width || !props.height) return
   const maxW = containerEl.value.clientWidth
-  scale.value = Math.min(maxW / props.width, 1)
+
+  if (props.fitView) {
+    const maxH = (stageEl.value ?? containerEl.value).clientHeight
+    const fit = maxH > 0
+      ? Math.min(maxW / props.width, maxH / props.height, 1)
+      : Math.min(maxW / props.width, 1)
+    scale.value = fit > 0 ? fit : 1
+  } else {
+    scale.value = Math.min(maxW / props.width, 1)
+  }
+
   if (canvasEl.value) {
     canvasEl.value.width = props.width * scale.value
     canvasEl.value.height = props.height * scale.value
@@ -285,6 +301,10 @@ const resizeObserver = new ResizeObserver(() => { computeScale(); draw() })
 
 onMounted(() => {
   if (containerEl.value) resizeObserver.observe(containerEl.value)
+  // Also observe the stage: in fit mode its height (the space available for the
+  // canvas) can change without the container resizing, e.g. when the fixation
+  // list below grows or wraps.
+  if (stageEl.value) resizeObserver.observe(stageEl.value)
   computeScale()
   draw()
 })
@@ -297,7 +317,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="containerEl" class="canvas-container" :class="{ fit: fitView }">
-    <div class="canvas-stage">
+    <div ref="stageEl" class="canvas-stage">
       <canvas
         ref="canvasEl"
         :style="{ cursor: modelName === 'III' && !saliencySrc ? 'crosshair' : 'default' }"
