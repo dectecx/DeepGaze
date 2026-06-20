@@ -101,7 +101,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
   overflow: hidden;
-  transition: background 0.4s ease, color 0.3s ease;
 }
 
 /* ── 墨韻背景（深色）── */
@@ -122,7 +121,11 @@ html.light body {
     radial-gradient(ellipse 400px 600px at 30% 90%, rgba(80, 200, 180, 0.04) 0%, transparent 60%);
 }
 
-#app { height: 100vh; overflow: hidden; }
+#app {
+  height: 100vh;
+  overflow: hidden;
+}
+
 button { font-family: var(--font-body); cursor: pointer; }
 input, textarea { font-family: var(--font-body); }
 
@@ -147,7 +150,20 @@ input, textarea { font-family: var(--font-body); }
   color: var(--text-primary);
 }
 
-/* ── 全局過渡（主題切換時平滑）── */
+/* ══════════════════════════════════════════
+   View Transitions API — 漣漪切換
+   disable 預設的 crossfade，由 JS 控制 clip-path
+   ══════════════════════════════════════════ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) { z-index: 9999; }
+::view-transition-old(root) { z-index: 9998; }
+
+/* ── 全局過渡（主題切換平滑） ──
+   注意：排除 clip-path，避免阻礙漣漪動畫 */
 *, *::before, *::after {
   transition:
     background-color 0.25s ease,
@@ -155,5 +171,4 @@ input, textarea { font-family: var(--font-body); }
     color 0.2s ease,
     box-shadow 0.25s ease;
 }
-/* 排除動畫 keyframe 不受影響 */
 canvas, svg, img { transition: none !important; }

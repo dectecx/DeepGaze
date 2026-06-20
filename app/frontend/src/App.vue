@@ -16,6 +16,8 @@ const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024,
 
 // ── 主題切換 ─────────────────────────────────────────────
 const isDark = ref(true)
+const isTransitioning = ref(false)
+
 function initTheme() {
   const saved = localStorage.getItem('dg-theme')
   isDark.value = saved ? saved === 'dark' : true
@@ -25,10 +27,73 @@ function applyTheme() {
   document.documentElement.classList.toggle('dark', isDark.value)
   document.documentElement.classList.toggle('light', !isDark.value)
 }
-function toggleTheme() {
-  isDark.value = !isDark.value
-  localStorage.setItem('dg-theme', isDark.value ? 'dark' : 'light')
+
+async function toggleTheme(e: MouseEvent) {
+  if (isTransitioning.value) return
+  isTransitioning.value = true
+
+  const btn = e.currentTarget as HTMLElement
+  const rect = btn.getBoundingClientRect()
+  const ox = Math.round(rect.left + rect.width / 2)
+  const oy = Math.round(rect.top + rect.height / 2)
+  const maxR = Math.ceil(Math.hypot(
+    Math.max(ox, window.innerWidth - ox),
+    Math.max(oy, window.innerHeight - oy)
+  ))
+
+  const newDark = !isDark.value
+  // 漣漪展開後的最終背景色（新主題底色）
+  const rippleBg = newDark ? '#09090f' : '#f2f0f8'
+
+  // ── View Transitions API（Chrome / Edge / Safari 18+）──
+  if ('startViewTransition' in document) {
+    const t = (document as any).startViewTransition(() => {
+      isDark.value = newDark
+      localStorage.setItem('dg-theme', newDark ? 'dark' : 'light')
+      applyTheme()
+    })
+    await t.ready
+    document.documentElement.animate(
+      { clipPath: [`circle(0px at ${ox}px ${oy}px)`, `circle(${maxR}px at ${ox}px ${oy}px)`] },
+      { duration: 850, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
+    )
+    await t.finished
+    isTransitioning.value = false
+    return
+  }
+
+  // ── Fallback：CSS clip-path ripple div ──
+  // TypeScript narrowing workaround after 'startViewTransition' in document check
+  const body = window.document.body
+  // 1. 建立漣漪 div（新主題底色），從按鈕展開
+  const ripple = window.document.createElement('div')
+  Object.assign(ripple.style, {
+    position: 'fixed', inset: '0', zIndex: '99999',
+    pointerEvents: 'none',
+    background: rippleBg,
+    clipPath: `circle(0px at ${ox}px ${oy}px)`,
+    transition: 'clip-path 0.85s cubic-bezier(0.22, 1, 0.36, 1)',
+    willChange: 'clip-path',
+  })
+  body.appendChild(ripple)
+
+  // 2. 下一個 frame 觸發展開
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      ripple.style.clipPath = `circle(${maxR}px at ${ox}px ${oy}px)`
+    })
+  })
+
+  // 3. 漣漪覆蓋約 85% 時切換主題（ripple 遮住畫面，使用者看不到跳變）
+  await new Promise(r => setTimeout(r, 680))
+  isDark.value = newDark
+  localStorage.setItem('dg-theme', newDark ? 'dark' : 'light')
   applyTheme()
+
+  // 4. 動畫結束後移除 div
+  await new Promise(r => setTimeout(r, 200))
+  body.removeChild(ripple)
+  isTransitioning.value = false
 }
 
 const hasCuda = ref(false)
@@ -98,7 +163,7 @@ async function runInfer() {
       </div>
       <div class="topbar-right">
         <!-- 主題切換 -->
-        <button class="theme-toggle" @click="toggleTheme" :title="isDark ? '切換至淺色' : '切換至深色'">
+        <button class="theme-toggle" @click="toggleTheme($event)" :title="isDark ? '切換至淺色' : '切換至深色'">
           <transition name="icon-swap" mode="out-in">
             <svg v-if="isDark" key="sun" width="16" height="16" viewBox="0 0 16 16" fill="none">
               <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.3"/>
@@ -188,10 +253,10 @@ async function runInfer() {
         <div v-if="!imageSrc" class="empty-state">
           <div class="empty-eye">
             <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
-              <ellipse cx="36" cy="36" rx="30" ry="18" stroke="currentColor" stroke-width="0.8"/>
-              <circle cx="36" cy="36" r="10" stroke="currentColor" stroke-width="0.8" opacity="0.6"/>
-              <circle cx="36" cy="36" r="4" fill="currentColor" opacity="0.3"/>
-              <circle cx="38.5" cy="33.5" r="1.5" fill="currentColor" opacity="0.5"/>
+              <ellipse cx="36" cy="36" rx="30" ry="18" stroke="currentColor" stroke-width="1.6"/>
+              <circle cx="36" cy="36" r="10" stroke="currentColor" stroke-width="1.4"/>
+              <circle cx="36" cy="36" r="4" fill="currentColor" opacity="0.6"/>
+              <circle cx="38.5" cy="33.5" r="1.5" fill="currentColor" opacity="0.8"/>
             </svg>
           </div>
           <p class="empty-title">上傳圖片以開始分析</p>
@@ -416,14 +481,19 @@ async function runInfer() {
   flex: 1; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 14px;
 }
-.empty-eye { color: var(--text-muted); opacity: 0.35; animation: float 5s ease-in-out infinite; }
+.empty-eye {
+  color: var(--accent-violet);
+  opacity: 0.55;
+  animation: float 5s ease-in-out infinite;
+  filter: drop-shadow(0 0 12px rgba(124, 58, 237, 0.35));
+}
 @keyframes float { 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(-10px); } }
 .empty-title {
   font-family: var(--font-display);
   font-size: 22px; font-weight: 300; letter-spacing: 0.04em;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
-.empty-body { font-size: 11px; color: var(--text-muted); letter-spacing: 0.05em; opacity: 0.7; }
+.empty-body { font-size: 11px; color: var(--text-muted); letter-spacing: 0.05em; opacity: 0.8; }
 
 /* Loading veil */
 .loading-veil {
