@@ -1,5 +1,5 @@
 """
-推論路由
+Inference routes
 """
 from __future__ import annotations
 
@@ -25,10 +25,10 @@ async def infer(
     payload: InferRequest,
     cache=Depends(get_model_cache),
 ) -> InferResponse | JSONResponse:
-    """執行 DeepGaze 推論，即時透過 WebSocket 廣播推論 log"""
+    """Run DeepGaze inference; broadcast inference logs via WebSocket in real time"""
     matches = list(settings.upload_dir.glob(f"{payload.file_id}.*"))
     if not matches:
-        return JSONResponse(status_code=404, content={"error": "找不到圖片，請重新上傳"})
+        return JSONResponse(status_code=404, content={"error": "Image not found; please upload again"})
 
     loop = asyncio.get_event_loop()
     log_stream = WSLogStream("info", loop=loop)
@@ -36,7 +36,7 @@ async def infer(
     fixations_raw = [{"x": f.x, "y": f.y} for f in payload.fixations]
 
     try:
-        # 在 thread pool 中先取得快取模型，再執行阻塞推論
+        # Fetch cached model in thread pool, then run blocking inference
         def _run():
             cached_model = cache.get(payload.model, payload.device)
             orig_stdout = sys.stdout
@@ -58,5 +58,5 @@ async def infer(
         return InferResponse(**result)
 
     except Exception as e:
-        await manager.broadcast({"type": "log", "level": "error", "text": f"[錯誤] {e}"})
+        await manager.broadcast({"type": "log", "level": "error", "text": f"[Error] {e}"})
         return JSONResponse(status_code=500, content={"error": str(e)})

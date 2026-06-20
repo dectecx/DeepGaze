@@ -1,5 +1,5 @@
 """
-圖片管理路由
+Image management routes
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ router = APIRouter()
 
 @router.post("/upload", response_model=UploadResponse)
 async def upload_image(file: UploadFile = File(...)) -> UploadResponse:
-    """上傳圖片，回傳 file_id 及預覽 base64"""
+    """Upload image; return file_id and preview base64"""
     content = await file.read()
     file_id, dest = save_upload(content, file.filename or "upload.png")
     image, preview = make_preview(content)

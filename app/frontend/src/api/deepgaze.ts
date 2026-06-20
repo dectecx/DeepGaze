@@ -1,14 +1,14 @@
 /**
- * DeepGaze API 層
- * 統一管理所有對後端的 HTTP 呼叫。
- * 所有元件與 composable 應透過此模組與後端通訊，不應直接使用 axios。
+ * DeepGaze API layer
+ * Centralizes all HTTP calls to the backend.
+ * Components and composables should use this module, not axios directly.
  */
 import axios from 'axios'
 
-// Vite proxy 已將 /api 轉發至 http://localhost:8000
+// Vite proxy forwards /api to http://localhost:8000
 const api = axios.create({ baseURL: '/api' })
 
-// ── 型別定義 ─────────────────────────────────────────────
+// ── Type definitions ─────────────────────────────────────────────
 
 export interface FixationPoint {
   x: number
@@ -47,7 +47,7 @@ export interface SystemInfo {
   torch_version: string
 }
 
-// ── API 函式 ─────────────────────────────────────────────
+// ── API functions ─────────────────────────────────────────────
 
 export async function getHealth(): Promise<{ status: string }> {
   const { data } = await api.get('/health')

@@ -1,76 +1,76 @@
-# Upstream 同步 SOP
+# Upstream Sync SOP
 
-本專案基於 [matthias-k/DeepGaze](https://github.com/matthias-k/DeepGaze)。  
-`deepgaze_pytorch/` 等 upstream 檔案**禁止手動修改**，只能透過本 SOP 從 upstream 同步。
+This project is based on [matthias-k/DeepGaze](https://github.com/matthias-k/DeepGaze).  
+Upstream files such as `deepgaze_pytorch/` **must not be modified manually**; sync them from upstream using this SOP only.
 
 ---
 
-## 快速同步（僅更新模型套件）
+## Quick Sync (Model Package Only)
 
 ```bash
-# 1. 確認 remote 已設定
+# 1. Confirm remote is configured
 git remote -v
-# 應看到：upstream  https://github.com/matthias-k/DeepGaze (fetch)
+# Should show: upstream  https://github.com/matthias-k/DeepGaze (fetch)
 
-# 若未設定：
+# If not configured:
 git remote add upstream https://github.com/matthias-k/DeepGaze
 
-# 2. 拉取 upstream 最新變更
+# 2. Fetch latest upstream changes
 git fetch upstream
 
-# 3. 查看 deepgaze_pytorch/ 有哪些改動
+# 3. Review changes in deepgaze_pytorch/
 git diff upstream/main -- deepgaze_pytorch/
 
-# 4. 若確認無衝突，更新 deepgaze_pytorch/
+# 4. If no conflicts, update deepgaze_pytorch/
 git checkout upstream/main -- deepgaze_pytorch/
 
-# 5. 同步其他 upstream 檔案（視需要）
+# 5. Sync other upstream files (as needed)
 git checkout upstream/main -- hubconf.py setup.py README.md
 
-# 6. 提交
+# 6. Commit
 git add deepgaze_pytorch/ hubconf.py
 git commit -m "chore: sync deepgaze_pytorch from upstream ($(date +%Y-%m-%d))"
 ```
 
 ---
 
-## 完整差異檢查
+## Full Diff Check
 
 ```bash
-# 比較所有 upstream 相關檔案
+# Compare all upstream-related files
 git fetch upstream
 git diff upstream/main -- deepgaze_pytorch/ hubconf.py setup.py README.md Examples.ipynb train_deepgaze3.ipynb figures/
 ```
 
 ---
 
-## 確認我們的自訂檔案不受影響
+## Confirm Custom Files Are Unaffected
 
-下列檔案不會被 upstream sync 覆蓋（不在 upstream 中）：
+The following files are not overwritten by upstream sync (not present in upstream):
 
-- `app/`（整個 web 應用）
-- `predict.py`、`predict_batch.py`
-- `README_ZH.md`、`AGENTS.md`、`UPSTREAM.md`
-- `start.bat`、`docker-compose.yml`、`Dockerfile.backend`
-- `docs/`、`.cursor/rules/`
+- `app/` (entire web application)
+- `predict.py`, `predict_batch.py`
+- `AGENTS.md`, `UPSTREAM.md`
+- `start.bat`, `docker-compose.yml`, `Dockerfile.backend`
+- `docs/`, `.cursor/rules/`
 
 ---
 
-## 若 upstream 改動與我們的修改衝突
+## If Upstream Changes Conflict with Our Modifications
 
 ```bash
-# 使用 3-way merge（謹慎）
+# Use 3-way merge (use with caution)
 git merge upstream/main --allow-unrelated-histories
 
-# 或僅合併特定目錄
+# Or merge only a specific directory
 git checkout upstream/main -- deepgaze_pytorch/
-# 手動解決衝突後 git add / git commit
+# Manually resolve conflicts, then git add / git commit
 ```
 
 ---
 
-## 版本追蹤
+## Version Tracking
 
-| 日期 | 同步的 upstream commit | 備註 |
-|------|------------------------|------|
-| 2026-06-20 | 初始建立，deepgaze_pytorch/ 與 upstream/main 一致 | 無修改 |
+| Date | Synced upstream commit | Notes |
+|------|------------------------|-------|
+| 2026-06-20 | Initial setup; deepgaze_pytorch/ matches upstream/main | No modifications |

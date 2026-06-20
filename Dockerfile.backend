@@ -1,28 +1,28 @@
 # ── DeepGaze Backend Dockerfile ──────────────────────────
-# 基礎映像：CUDA 12.1 + Python 3.11（如需純 CPU，換 python:3.11-slim）
+# Base image: CUDA 12.1 + Python 3.11 (use python:3.11-slim for CPU-only)
 FROM pytorch/pytorch:2.3.0-cuda12.1-cudnn8-runtime
 
 WORKDIR /workspace
 
-# 安裝系統依賴
+# System dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# 先複製依賴清單（利用 Docker 層快取）
+# Copy dependency lists first (Docker layer cache)
 COPY requirements.txt ./requirements.txt
 COPY app/backend/requirements.txt ./app/backend/requirements.txt
 
-# 安裝 Python 依賴
+# Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 RUN pip install --no-cache-dir -r app/backend/requirements.txt
 
-# 複製專案檔案（upstream 套件 + 自訂 app/backend）
+# Project files (upstream package + custom app/backend)
 COPY deepgaze_pytorch/ ./deepgaze_pytorch/
 COPY hubconf.py setup.py ./
 COPY app/backend/ ./app/backend/
 
-# centerbias 從 volume 掛載（不打進映像，檔案太大且可選）
+# centerbias mounted via volume (not baked into image; large and optional)
 # volumes: ./centerbias_mit1003.npy:/workspace/centerbias_mit1003.npy:ro
 
 ENV PYTHONPATH=/workspace

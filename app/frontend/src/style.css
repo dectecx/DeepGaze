@@ -1,4 +1,4 @@
-/* ── 非色彩共用 Token ── */
+/* ── Shared non-color tokens ── */
 :root {
   --font-display: 'Cormorant Garamond', Georgia, serif;
   --font-body:    'DM Sans', system-ui, sans-serif;
@@ -11,7 +11,7 @@
 
   --glass-blur: blur(24px) saturate(160%);
 
-  /* 固定強調色（兩主題共用） */
+  /* Fixed accent colors (shared by both themes) */
   --accent-violet: #7c3aed;
   --accent-amber:  #d4973a;
   --accent-teal:   #0ea5a0;
@@ -19,7 +19,7 @@
 }
 
 /* ═══════════════════════════════════════════
-   Dark Theme（預設）
+   Dark Theme (default)
    ═══════════════════════════════════════════ */
 html.dark, html:not(.light) {
   color-scheme: dark;
@@ -86,7 +86,7 @@ html.light {
   --scrollbar-hover: rgba(124, 58, 237, 0.40);
 }
 
-/* ── 重置 ── */
+/* ── Reset ── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; }
 
@@ -103,7 +103,7 @@ body {
   overflow: hidden;
 }
 
-/* ── 墨韻背景（深色）── */
+/* ── Ink-wash background (dark) ── */
 html.dark body, html:not(.light) body {
   background-image:
     radial-gradient(ellipse 900px 700px at 15% 25%, rgba(100, 60, 200, 0.07) 0%, transparent 65%),
@@ -112,7 +112,7 @@ html.dark body, html:not(.light) body {
     radial-gradient(ellipse 400px 600px at 30% 85%, rgba(60, 140, 120, 0.04) 0%, transparent 60%);
 }
 
-/* ── 墨韻背景（淺色）── */
+/* ── Ink-wash background (light) ── */
 html.light body {
   background-image:
     radial-gradient(ellipse 900px 700px at 15% 25%, rgba(140, 90, 255, 0.07) 0%, transparent 65%),
@@ -129,13 +129,13 @@ html.light body {
 button { font-family: var(--font-body); cursor: pointer; }
 input, textarea { font-family: var(--font-body); }
 
-/* ── 捲軸 ── */
+/* ── Scrollbar ── */
 ::-webkit-scrollbar { width: 3px; height: 3px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar-fg); border-radius: 2px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
 
-/* ── 玻璃面板通用 ── */
+/* ── Glass panel utility ── */
 .glass-panel {
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
@@ -144,15 +144,15 @@ input, textarea { font-family: var(--font-body); }
   box-shadow: var(--shadow-card);
 }
 
-/* ── 文字選取 ── */
+/* ── Text selection ── */
 ::selection {
   background: rgba(124, 58, 237, 0.2);
   color: var(--text-primary);
 }
 
 /* ══════════════════════════════════════════
-   View Transitions API — 漣漪切換
-   disable 預設的 crossfade，由 JS 控制 clip-path
+   View Transitions API — ripple theme switch
+   Disable default crossfade; JS controls clip-path
    ══════════════════════════════════════════ */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -162,8 +162,8 @@ input, textarea { font-family: var(--font-body); }
 ::view-transition-new(root) { z-index: 9999; }
 ::view-transition-old(root) { z-index: 9998; }
 
-/* ── 全局過渡（主題切換平滑） ──
-   注意：排除 clip-path，避免阻礙漣漪動畫 */
+/* ── Global transitions (smooth theme switch) ──
+   Note: exclude clip-path to avoid blocking ripple animation */
 *, *::before, *::after {
   transition:
     background-color 0.25s ease,

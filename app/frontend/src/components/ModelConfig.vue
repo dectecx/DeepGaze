@@ -15,10 +15,10 @@ function set<K extends keyof ModelConfig>(key: K, val: ModelConfig[K]) {
 }
 
 const MODEL_INFO: Record<string, { label: string; desc: string; badge: string; accent: string }> = {
-  I:    { label: 'DeepGaze I',    badge: 'Lite',     accent: '#64748b', desc: 'AlexNet 特徵提取，最快速輕量，適合快速原型測試。' },
-  IIE:  { label: 'DeepGaze IIE',  badge: 'Standard', accent: '#3b82f6', desc: '4 骨幹神經網路融合，集成 120 個子模型，空間顯著性首選。' },
-  III:  { label: 'DeepGaze III',  badge: 'Scanpath', accent: '#8b5cf6', desc: '時序眼動模型，預測「下一個注視點」。需提供歷史眼動座標。' },
-  MSDB: { label: 'DeepGaze MSDB', badge: 'Latest',   accent: '#10b981', desc: 'CLIP + DINOv2，多尺度精準分析。需設定 pixel_per_dva。' },
+  I:    { label: 'DeepGaze I',    badge: 'Lite',     accent: '#64748b', desc: 'AlexNet features; fastest and lightest, ideal for quick prototyping.' },
+  IIE:  { label: 'DeepGaze IIE',  badge: 'Standard', accent: '#3b82f6', desc: '4-backbone fusion with 120 sub-models; best for spatial saliency.' },
+  III:  { label: 'DeepGaze III',  badge: 'Scanpath', accent: '#8b5cf6', desc: 'Temporal gaze model predicting the next fixation; requires fixation history.' },
+  MSDB: { label: 'DeepGaze MSDB', badge: 'Latest',   accent: '#10b981', desc: 'CLIP + DINOv2 multi-scale analysis; requires pixel_per_dva.' },
 }
 const currentInfo = computed(() => MODEL_INFO[props.modelValue.model])
 
@@ -34,12 +34,12 @@ function applyDva() { set('pixel_per_dva', calculatedDva.value); showCalc.value 
 <template>
   <section class="config-card">
     <div class="card-header">
-      <span class="card-title">模型設定</span>
+      <span class="card-title">Model Settings</span>
     </div>
 
-    <!-- 模型選擇 -->
+    <!-- Model selection -->
     <div class="field">
-      <p class="field-label">選擇模型</p>
+      <p class="field-label">Select Model</p>
       <div class="model-grid">
         <button
           v-for="(info, key) in MODEL_INFO" :key="key"
@@ -56,36 +56,36 @@ function applyDva() { set('pixel_per_dva', calculatedDva.value); showCalc.value 
       </div>
     </div>
 
-    <!-- 裝置 -->
+    <!-- Device -->
     <div class="field">
-      <p class="field-label">運算裝置</p>
+      <p class="field-label">Compute Device</p>
       <div class="chip-group">
         <button :class="{ active: modelValue.device === 'cpu' }" @click="set('device', 'cpu')">CPU</button>
         <button
           :class="{ active: modelValue.device === 'cuda', faded: !hasCuda }"
           :disabled="!hasCuda"
           @click="hasCuda && set('device', 'cuda')"
-          :title="hasCuda ? '' : '未偵測到 CUDA GPU'"
+          :title="hasCuda ? '' : 'No CUDA GPU detected'"
         >GPU · CUDA<span v-if="!hasCuda" class="unavail"> ✗</span></button>
       </div>
     </div>
 
-    <!-- 縮放 -->
+    <!-- Resize -->
     <div class="field">
-      <p class="field-label">長邊縮放 <span class="field-hint">節省記憶體</span></p>
+      <p class="field-label">Longer-side resize <span class="field-hint">save memory</span></p>
       <div class="chip-group">
-        <button :class="{ active: modelValue.resize === null }" @click="set('resize', null)">原始</button>
+        <button :class="{ active: modelValue.resize === null }" @click="set('resize', null)">Original</button>
         <button v-for="v in [512, 768, 1024]" :key="v"
           :class="{ active: modelValue.resize === v }" @click="set('resize', v)">{{ v }}</button>
       </div>
     </div>
 
-    <!-- DVA（MSDB） -->
+    <!-- DVA (MSDB) -->
     <transition name="slide">
       <div v-if="modelValue.model === 'MSDB'" class="field dva-field">
         <p class="field-label">
           Pixel / DVA
-          <span class="field-hint">MIT1003 標準 = 35</span>
+          <span class="field-hint">MIT1003 standard = 35</span>
         </p>
         <div class="dva-row">
           <input type="number" min="5" max="200" step="0.5" class="dva-input"
@@ -96,49 +96,49 @@ function applyDva() { set('pixel_per_dva', calculatedDva.value); showCalc.value 
               <rect x="1" y="1" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.1"/>
               <path d="M3 3h2M6 3h2M3 5.5h2M6 5.5h2M3 8h2M6 8h2" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
             </svg>
-            計算機
+            Calculator
           </button>
         </div>
 
         <transition name="fade">
           <div v-if="showCalc" class="dva-calc">
             <div class="calc-section">
-              <p class="calc-title">什麼是 Pixel / DVA？</p>
-              <p class="calc-body"><strong>DVA（Degree of Visual Angle）</strong> 是人眼感知空間的角度單位。<br/>
-              DeepGaze MSDB 使用此參數確保模型預測與真實眼動實驗條件一致。</p>
+              <p class="calc-title">What is Pixel / DVA?</p>
+              <p class="calc-body"><strong>DVA (Degree of Visual Angle)</strong> is the angular unit of human spatial perception.<br/>
+              DeepGaze MSDB uses this parameter to align predictions with real eye-tracking experiment conditions.</p>
             </div>
             <div class="formula-wrap">
               <code>pixel_per_dva = (W<sub>px</sub> ÷ W<sub>cm</sub>) × D × (π ÷ 180)</code>
             </div>
             <div class="calc-section">
-              <p class="calc-title">常見情境參考值</p>
+              <p class="calc-title">Common reference values</p>
               <table class="ref-table">
-                <thead><tr><th>情境</th><th>解析度</th><th>距離</th><th>值</th></tr></thead>
+                <thead><tr><th>Scenario</th><th>Resolution</th><th>Distance</th><th>Value</th></tr></thead>
                 <tbody>
                   <tr class="hl"><td>MIT1003</td><td>1024px / 38cm</td><td>75cm</td><td>35</td></tr>
-                  <tr><td>辦公室螢幕</td><td>1920px / 53cm</td><td>60cm</td><td>~38</td></tr>
-                  <tr><td>設計師螢幕</td><td>2560px / 60cm</td><td>80cm</td><td>~59</td></tr>
-                  <tr><td>13" 筆電</td><td>1920px / 29cm</td><td>50cm</td><td>~58</td></tr>
-                  <tr><td>手機手持</td><td>1080px / 6.5cm</td><td>35cm</td><td>~102</td></tr>
+                  <tr><td>Office monitor</td><td>1920px / 53cm</td><td>60cm</td><td>~38</td></tr>
+                  <tr><td>Designer monitor</td><td>2560px / 60cm</td><td>80cm</td><td>~59</td></tr>
+                  <tr><td>13" laptop</td><td>1920px / 29cm</td><td>50cm</td><td>~58</td></tr>
+                  <tr><td>Handheld phone</td><td>1080px / 6.5cm</td><td>35cm</td><td>~102</td></tr>
                 </tbody>
               </table>
             </div>
             <div class="calc-divider"></div>
             <div class="calc-section">
-              <p class="calc-title">依規格計算</p>
+              <p class="calc-title">Calculate from specs</p>
               <div class="calc-grid">
-                <label>螢幕寬（像素）</label>
+                <label>Screen width (pixels)</label>
                 <input type="number" v-model.number="calcW_px" />
-                <label>螢幕實體寬（cm）</label>
+                <label>Physical screen width (cm)</label>
                 <input type="number" v-model.number="calcW_cm" step="0.1" />
-                <label>觀看距離（cm）</label>
+                <label>Viewing distance (cm)</label>
                 <input type="number" v-model.number="calcDist" />
               </div>
               <div class="calc-result">
-                <span class="result-label">計算結果</span>
+                <span class="result-label">Result</span>
                 <span class="result-val">{{ calculatedDva }}</span>
                 <span class="result-unit">px / DVA</span>
-                <button class="btn-apply" @click="applyDva">套用</button>
+                <button class="btn-apply" @click="applyDva">Apply</button>
               </div>
             </div>
           </div>
@@ -169,7 +169,7 @@ function applyDva() { set('pixel_per_dva', calculatedDva.value); showCalc.value 
 .field-label { font-size: 11.5px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
 .field-hint { font-size: 9.5px; color: var(--text-muted); }
 
-/* 模型卡片 */
+/* Model cards */
 .model-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .model-btn {
   display: flex; flex-direction: column; align-items: flex-start;
@@ -232,7 +232,7 @@ function applyDva() { set('pixel_per_dva', calculatedDva.value); showCalc.value 
 }
 .btn-calc:hover { background: var(--bg-elevated); border-color: var(--border-soft); color: var(--text-primary); }
 
-/* 計算機面板 */
+/* Calculator panel */
 .dva-calc {
   border-radius: var(--radius-md);
   border: 1px solid var(--border-faint);

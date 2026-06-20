@@ -1,7 +1,7 @@
 ﻿"""
-共用推論工具
-抽取自 main.py / predict.py / predict_batch.py 的重複邏輯。
-deepgaze_pytorch/ 目錄維持純淨，所有 web 層的輔助函式集中於此。
+Shared inference utilities.
+Extracted from duplicated logic in main.py / predict.py / predict_batch.py.
+Keep deepgaze_pytorch/ pristine; all web-layer helpers live here.
 """
 from __future__ import annotations
 
@@ -20,15 +20,15 @@ from scipy.special import logsumexp
 ROOT = Path(__file__).parent.parent.parent.parent  # DeepGaze/
 
 
-# ── 圖片載入 ──────────────────────────────────────────────
+# ── Image loading ──────────────────────────────────────────────
 
 def load_image(path: str | Path) -> np.ndarray:
-    """載入圖片為 RGB numpy array (H, W, 3)"""
+    """Load image as RGB numpy array (H, W, 3)"""
     return np.array(Image.open(path).convert("RGB"))
 
 
 def maybe_resize(image: np.ndarray, max_side: Optional[int]) -> np.ndarray:
-    """長邊超過 max_side 時等比例縮放"""
+    """Scale proportionally when the longer side exceeds max_side"""
     if max_side is None:
         return image
     h, w = image.shape[:2]
@@ -42,7 +42,7 @@ def maybe_resize(image: np.ndarray, max_side: Optional[int]) -> np.ndarray:
 # ── Centerbias ────────────────────────────────────────────
 
 def prepare_centerbias(image: np.ndarray, root: Path = ROOT) -> np.ndarray:
-    """載入並縮放 centerbias；若檔案不存在則回傳零偏差"""
+    """Load and resize centerbias; return zero bias if file is missing"""
     h, w = image.shape[:2]
     centerbias_path = root / "centerbias_mit1003.npy"
     if centerbias_path.is_file():
@@ -54,7 +54,7 @@ def prepare_centerbias(image: np.ndarray, root: Path = ROOT) -> np.ndarray:
     return cb
 
 
-# ── Tensor 轉換 ───────────────────────────────────────────
+# ── Tensor conversion ───────────────────────────────────────────
 
 def image_to_tensor(image: np.ndarray, device: str):
     import torch
@@ -67,7 +67,7 @@ def centerbias_to_tensor(cb: np.ndarray, device: str):
     return torch.from_numpy(cb[np.newaxis].astype(np.float32)).to(device)
 
 
-# ── 模型 dispatch ─────────────────────────────────────────
+# ── Model dispatch ─────────────────────────────────────────
 
 def run_model(
     model_name: str,
@@ -78,8 +78,8 @@ def run_model(
     pixel_per_dva: float = 35.0,
 ) -> np.ndarray:
     """
-    執行 DeepGaze 推論，回傳 log_density numpy array。
-    支援：I / IIE / III / MSDB
+    Run DeepGaze inference and return log_density numpy array.
+    Supports: I / IIE / III / MSDB
     """
     import torch
     import deepgaze_pytorch
@@ -103,7 +103,7 @@ def run_model(
                 fx = np.array([f["x"] for f in fixations], dtype=np.float32)
                 fy = np.array([f["y"] for f in fixations], dtype=np.float32)
             else:
-                print("[提示] 未提供眼動歷史，使用圖片中央作為起始點")
+                print("[Note] No fixation history provided; using image center as starting point")
                 fx = np.array([w / 2], dtype=np.float32)
                 fy = np.array([h / 2], dtype=np.float32)
             x_hist = torch.tensor([fx[model.included_fixations]], dtype=torch.float32).to(device)
@@ -115,15 +115,15 @@ def run_model(
             log_density = model(img_t, cb_t, pixel_per_dva=pixel_per_dva, dataset=None).squeeze().cpu().numpy()
 
         else:
-            raise ValueError(f"未知模型：{model_name}（支援：I / IIE / III / MSDB）")
+            raise ValueError(f"Unknown model: {model_name} (supported: I / IIE / III / MSDB)")
 
     return log_density
 
 
-# ── 視覺化 ────────────────────────────────────────────────
+# ── Visualization ────────────────────────────────────────────────
 
 def density_to_png_bytes(image: np.ndarray, log_density: np.ndarray) -> bytes:
-    """將眼動預測圖疊加在原圖上，回傳 PNG bytes"""
+    """Overlay saliency map on original image and return PNG bytes"""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -152,6 +152,6 @@ def image_to_png_b64(image: np.ndarray) -> str:
 
 
 def density_to_png_b64(image: np.ndarray, log_density: np.ndarray) -> str:
-    """眼動預測圖疊加原圖 → base64 PNG data URI"""
+    """Saliency overlay on original image → base64 PNG data URI"""
     raw = density_to_png_bytes(image, log_density)
     return "data:image/png;base64," + base64.b64encode(raw).decode()

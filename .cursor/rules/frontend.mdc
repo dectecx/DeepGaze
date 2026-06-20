@@ -1,66 +1,66 @@
 ---
-description: Vue 3 + TypeScript 前端編碼規範
+description: Vue 3 + TypeScript frontend coding standards
 globs: ["app/frontend/src/**/*.{vue,ts}"]
 alwaysApply: true
 ---
 
-# Vue 3 前端編碼規範
+# Vue 3 Frontend Coding Standards
 
-## API 呼叫規範
+## API Call Rules
 
-所有後端 HTTP 呼叫必須透過 `src/api/deepgaze.ts`，不得在元件中直接使用 axios。
+All backend HTTP calls must go through `src/api/deepgaze.ts`; do not use axios directly in components.
 
 ```typescript
-// ✓ 正確：透過 API 層
+// ✓ Correct: via API layer
 import { uploadImage, runInference } from '../api/deepgaze'
 const data = await uploadImage(file)
 
-// ✗ 錯誤：直接使用 axios
+// ✗ Wrong: axios used directly
 import axios from 'axios'
 const { data } = await axios.post('/api/upload', form)
 ```
 
-新增 API 呼叫時，在 `src/api/deepgaze.ts` 新增函式與對應的 TypeScript 型別，再在元件中 import。
+When adding API calls, add the function and corresponding TypeScript types in `src/api/deepgaze.ts`, then import in components.
 
-## WebSocket 規範
+## WebSocket Rules
 
-WS URL 使用動態相對路徑，不硬編碼：
+WS URL must use a dynamic relative path; do not hardcode:
 
 ```typescript
-// ✓ 正確：動態計算
+// ✓ Correct: computed dynamically
 const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/log`
 
-// ✗ 錯誤：硬編碼 localhost
+// ✗ Wrong: hardcoded localhost
 const WS_URL = 'ws://localhost:8000/ws/log'
 ```
 
-## 元件規範
+## Component Rules
 
-- 使用 `<script setup lang="ts">` 語法
-- 業務邏輯抽取到 `composables/` 以 `use` 開頭命名
-- 元件透過 `props` 接收資料，透過 `emit` 向上傳遞事件
-- 型別定義放在 `<script setup>` 或獨立的 `.ts` 型別檔案
+- Use `<script setup lang="ts">` syntax
+- Extract business logic to `composables/` with `use` prefix naming
+- Components receive data via `props` and emit events upward via `emit`
+- Define types in `<script setup>` or separate `.ts` type files
 
-## 型別規範
+## Type Rules
 
-- 所有 API 回應型別定義在 `src/api/deepgaze.ts`
-- 元件間共用的型別定義在元件檔案中 export，或移至 `src/types/`
-- 不使用 `any`，使用 `unknown` 再 narrow
+- Define all API response types in `src/api/deepgaze.ts`
+- Shared types between components: export from component files or move to `src/types/`
+- Do not use `any`; use `unknown` and narrow
 
-## Composables 規範
+## Composable Rules
 
 ```typescript
-// ✓ 正確的 composable 結構
+// ✓ Correct composable structure
 export function useFeatureName() {
   const state = ref(...)
   function action() { ... }
-  onUnmounted(() => { /* 清理 */ })
+  onUnmounted(() => { /* cleanup */ })
   return { state, action }
 }
 ```
 
-## 不允許的做法
+## Disallowed Practices
 
-- 不引入 `HelloWorld.vue`（已移除）
-- 不在 `App.vue` 以外的地方管理全域狀態（考慮 Pinia 如需擴充）
-- 不在元件中直接操作 DOM（使用 Vue ref 和模板指令）
+- Do not import `HelloWorld.vue` (removed)
+- Do not manage global state outside `App.vue` (consider Pinia if needed)
+- Do not manipulate the DOM directly in components (use Vue refs and template directives)

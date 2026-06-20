@@ -13,7 +13,7 @@ const { logs, connected, addLog, clearLogs } = useLogSocket(WS_URL)
 
 const config = ref<ModelConfigType>({ model: 'IIE', device: 'cpu', resize: 1024, pixel_per_dva: 35.0 })
 
-// ── 主題切換 ─────────────────────────────────────────────
+// ── Theme toggle ─────────────────────────────────────────────
 const isDark = ref(true)
 const isTransitioning = ref(false)
 
@@ -41,10 +41,10 @@ async function toggleTheme(e: MouseEvent) {
   ))
 
   const newDark = !isDark.value
-  // 漣漪展開後的最終背景色（新主題底色）
+  // Final background color after ripple expansion (new theme base)
   const rippleBg = newDark ? '#09090f' : '#f2f0f8'
 
-  // ── View Transitions API（Chrome / Edge / Safari 18+）──
+  // ── View Transitions API (Chrome / Edge / Safari 18+) ──
   if ('startViewTransition' in document) {
     const t = (document as any).startViewTransition(() => {
       isDark.value = newDark
@@ -61,10 +61,10 @@ async function toggleTheme(e: MouseEvent) {
     return
   }
 
-  // ── Fallback：CSS clip-path ripple div ──
+  // ── Fallback: CSS clip-path ripple div ──
   // TypeScript narrowing workaround after 'startViewTransition' in document check
   const body = window.document.body
-  // 1. 建立漣漪 div（新主題底色），從按鈕展開
+  // 1. Create ripple div (new theme color), expand from button
   const ripple = window.document.createElement('div')
   Object.assign(ripple.style, {
     position: 'fixed', inset: '0', zIndex: '99999',
@@ -76,20 +76,20 @@ async function toggleTheme(e: MouseEvent) {
   })
   body.appendChild(ripple)
 
-  // 2. 下一個 frame 觸發展開
+  // 2. Trigger expansion on next frame
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       ripple.style.clipPath = `circle(${maxR}px at ${ox}px ${oy}px)`
     })
   })
 
-  // 3. 漣漪覆蓋約 85% 時切換主題（ripple 遮住畫面，使用者看不到跳變）
+  // 3. Switch theme at ~85% ripple coverage (ripple hides the flash)
   await new Promise(r => setTimeout(r, 680))
   isDark.value = newDark
   localStorage.setItem('dg-theme', newDark ? 'dark' : 'light')
   applyTheme()
 
-  // 4. 動畫結束後移除 div
+  // 4. Remove div after animation ends
   await new Promise(r => setTimeout(r, 200))
   body.removeChild(ripple)
   isTransitioning.value = false
@@ -101,9 +101,9 @@ onMounted(async () => {
   try {
     const info = await getSystemInfo()
     hasCuda.value = info.cuda_available
-    if (info.cuda_available) addLog('[系統] 偵測到 CUDA GPU，可切換至 GPU 加速')
-    else addLog('[系統] 未偵測到 CUDA GPU，使用 CPU 模式')
-  } catch { addLog('[系統] 後端連線中...', 'warn') }
+    if (info.cuda_available) addLog('[System] CUDA GPU detected; you can switch to GPU acceleration')
+    else addLog('[System] No CUDA GPU detected; using CPU mode')
+  } catch { addLog('[System] Connecting to backend...', 'warn') }
 })
 
 const fileId = ref(''); const imageSrc = ref(''); const imageW = ref(0); const imageH = ref(0); const imageFilename = ref('')
@@ -115,14 +115,14 @@ const displayW = computed(() => viewTab.value === 'saliency' && inferredW.value 
 const displayH = computed(() => viewTab.value === 'saliency' && inferredH.value ? inferredH.value : imageH.value)
 
 async function handleFile(file: File) {
-  addLog(`[上傳] ${file.name}`)
+  addLog(`[Upload] ${file.name}`)
   try {
     const data = await uploadImage(file)
     fileId.value = data.file_id; imageSrc.value = data.preview; imageW.value = data.width
     imageH.value = data.height; imageFilename.value = data.filename
     saliencySrc.value = ''; fixations.value = []; viewTab.value = 'original'
-    addLog(`[完成] 圖片載入：${data.width}×${data.height}`)
-  } catch (e: any) { addLog(`[錯誤] 上傳失敗：${e.message}`, 'error') }
+    addLog(`[Done] Image loaded: ${data.width}×${data.height}`)
+  } catch (e: any) { addLog(`[Error] Upload failed: ${e.message}`, 'error') }
 }
 function onFileInput(e: Event) { const f = (e.target as HTMLInputElement).files?.[0]; if (f) handleFile(f) }
 function onDrop(e: DragEvent) { isDraggingOver.value = false; const f = e.dataTransfer?.files?.[0]; if (f) handleFile(f) }
@@ -130,7 +130,7 @@ function onDrop(e: DragEvent) { isDraggingOver.value = false; const f = e.dataTr
 async function runInfer() {
   if (!canInfer.value) return
   loading.value = true; saliencySrc.value = ''
-  addLog(`[推論] 開始，模型：DeepGaze${config.value.model}`)
+  addLog(`[Inference] Starting with model: DeepGaze${config.value.model}`)
   try {
     const data = await runInference({
       file_id: fileId.value,
@@ -141,8 +141,8 @@ async function runInfer() {
       fixations: config.value.model === 'III' ? fixations.value : [],
     })
     saliencySrc.value = data.saliency; inferredW.value = data.width; inferredH.value = data.height
-    viewTab.value = 'saliency'; addLog('[完成] 眼動預測圖已產生')
-  } catch (e: any) { addLog(`[錯誤] ${e.response?.data?.error ?? e.message}`, 'error')
+    viewTab.value = 'saliency'; addLog('[Done] Saliency map generated')
+  } catch (e: any) { addLog(`[Error] ${e.response?.data?.error ?? e.message}`, 'error')
   } finally { loading.value = false }
 }
 
@@ -168,11 +168,11 @@ function downloadSaliency() {
         </div>
         <span class="brand-name">DeepGaze</span>
         <span class="brand-sep"></span>
-        <span class="brand-sub">視覺顯著性分析</span>
+        <span class="brand-sub">Visual Saliency Analysis</span>
       </div>
       <div class="topbar-right">
-        <!-- 主題切換 -->
-        <button class="theme-toggle" @click="toggleTheme($event)" :title="isDark ? '切換至淺色' : '切換至深色'">
+        <!-- Theme toggle -->
+        <button class="theme-toggle" @click="toggleTheme($event)" :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'">
           <transition name="icon-swap" mode="out-in">
             <svg v-if="isDark" key="sun" width="16" height="16" viewBox="0 0 16 16" fill="none">
               <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.3"/>
@@ -194,7 +194,7 @@ function downloadSaliency() {
       <aside class="sidebar">
         <div class="sidebar-inner">
 
-          <!-- 上傳 -->
+          <!-- Upload -->
           <div class="upload-zone" :class="{ over: isDraggingOver, filled: !!imageSrc }"
             @dragover.prevent="isDraggingOver = true"
             @dragleave="isDraggingOver = false"
@@ -208,8 +208,8 @@ function downloadSaliency() {
                 <path d="M3 19.5l6-5 4.5 4.5 3.5-3.5 7 4.5" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
                 <path d="M18 3l0 6M15.5 5.5L18 3l2.5 2.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-              <p class="up-title">上傳圖片</p>
-              <p class="up-sub">拖曳 或 點擊選擇 · JPG PNG WEBP</p>
+              <p class="up-title">Upload Image</p>
+              <p class="up-sub">Drag & drop or click to select · JPG PNG WEBP</p>
             </template>
             <template v-else>
               <img :src="imageSrc" class="upload-preview" />
@@ -217,14 +217,14 @@ function downloadSaliency() {
                 <p class="up-filename">{{ imageFilename }}</p>
                 <p class="up-sub">{{ imageW }} × {{ imageH }} px</p>
               </div>
-              <div class="upload-hover-mask">更換圖片</div>
+              <div class="upload-hover-mask">Replace image</div>
             </template>
           </div>
 
-          <!-- 模型設定 -->
+          <!-- Model config -->
           <ModelConfig v-model="config" :has-cuda="hasCuda" />
 
-          <!-- III 提示 -->
+          <!-- III hint -->
           <transition name="tip">
             <div v-if="config.model === 'III'" class="scanpath-tip">
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="flex-shrink:0;margin-top:1px">
@@ -232,19 +232,19 @@ function downloadSaliency() {
                 <path d="M6.5 5.5v3.5M6.5 4v.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
               </svg>
               <div>
-                <p class="tip-title">眼動路徑模式</p>
-                <p class="tip-body">左鍵新增 · 右鍵刪除 · 拖曳調整</p>
-                <span v-if="fixations.length > 0" class="tip-count">{{ fixations.length }} 個注視點</span>
+                <p class="tip-title">Scanpath Mode</p>
+                <p class="tip-body">Left-click add · Right-click delete · Drag to adjust</p>
+                <span v-if="fixations.length > 0" class="tip-count">{{ fixations.length }} fixation(s)</span>
               </div>
             </div>
           </transition>
 
-          <!-- 執行 -->
+          <!-- Run -->
           <button class="btn-run" :disabled="!canInfer" @click="runInfer">
             <span v-if="loading" class="run-spinner"></span>
             <template v-else>
               <svg width="11" height="11" viewBox="0 0 11 11" fill="currentColor"><path d="M2 1.5l7.5 4-7.5 4z"/></svg>
-              開始分析
+              Run Analysis
             </template>
           </button>
 
@@ -256,10 +256,10 @@ function downloadSaliency() {
       <section class="workspace">
         <div v-if="imageSrc" class="tab-row">
           <div class="tab-bar">
-            <button :class="{ active: viewTab === 'original' }" @click="viewTab = 'original'">原始</button>
-            <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">眼動預測圖</button>
+            <button :class="{ active: viewTab === 'original' }" @click="viewTab = 'original'">Original</button>
+            <button :class="{ active: viewTab === 'saliency' }" :disabled="!saliencySrc" @click="saliencySrc && (viewTab = 'saliency')">Saliency Map</button>
           </div>
-          <button v-if="saliencySrc" class="btn-download" title="下載眼動預測圖" @click="downloadSaliency">
+          <button v-if="saliencySrc" class="btn-download" title="Download saliency map" @click="downloadSaliency">
             <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
               <path d="M7.5 2v7.5M4.5 6.5L7.5 9.5l3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
               <path d="M2.5 11.5v1a1 1 0 001 1h8a1 1 0 001-1v-1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -276,8 +276,8 @@ function downloadSaliency() {
               <circle cx="38.5" cy="33.5" r="1.5" fill="currentColor" opacity="0.8"/>
             </svg>
           </div>
-          <p class="empty-title">上傳圖片以開始分析</p>
-          <p class="empty-body">將圖片拖曳至左側面板</p>
+          <p class="empty-title">Upload an image to start analysis</p>
+          <p class="empty-body">Drag an image to the left panel</p>
         </div>
 
         <ImageCanvas v-else
@@ -293,7 +293,7 @@ function downloadSaliency() {
           <div v-if="loading" class="loading-veil">
             <div class="loading-orb"></div>
             <p class="loading-label">Analyzing</p>
-            <p class="loading-sub">模型推論中，請稍候</p>
+            <p class="loading-sub">Running model inference, please wait</p>
           </div>
         </transition>
       </section>
@@ -332,7 +332,7 @@ function downloadSaliency() {
 }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
 
-/* 主題切換按鈕 */
+/* Theme toggle button */
 .theme-toggle {
   display: flex; align-items: center; justify-content: center;
   width: 32px; height: 32px; border-radius: var(--radius-sm);

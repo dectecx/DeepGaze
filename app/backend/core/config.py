@@ -1,6 +1,6 @@
 """
-應用程式設定
-使用 pydantic-settings，支援 .env 檔案與環境變數覆寫。
+Application settings.
+Uses pydantic-settings; supports .env file and environment variable overrides.
 """
 from __future__ import annotations
 
@@ -22,21 +22,21 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # 路徑
+    # Paths
     root_dir: Path = _ROOT
     upload_dir: Path = _ROOT / "app" / "uploads"
     centerbias_path: Path = _ROOT / "centerbias_mit1003.npy"
 
-    # CORS：開發時允許前端 dev server，生產環境請設定具體 origin
+    # CORS: allow frontend dev server in development; set explicit origins in production
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
-    # 推論預設值
+    # Inference defaults
     default_model: str = "IIE"
     default_device: str = "cpu"
     default_max_side: int = 1024
     default_pixel_per_dva: float = 35.0
 
-    # 模型快取：LRU 最多同時保留幾個模型實例（每個約 1-4 GB VRAM/RAM）
+    # Model cache: LRU max concurrent model instances (each ~1-4 GB VRAM/RAM)
     model_cache_size: int = 2
 
     @field_validator("upload_dir", mode="before")

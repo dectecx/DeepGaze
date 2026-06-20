@@ -1,74 +1,74 @@
 ---
-description: FastAPI 後端編碼規範
+description: FastAPI backend coding standards
 globs: ["app/backend/**/*.py"]
 alwaysApply: true
 ---
 
-# FastAPI 後端編碼規範
+# FastAPI Backend Coding Standards
 
-## 架構分層原則
+## Layered Architecture
 
 ```
-main.py           → 只做 router include，< 30 行
-api/routes/       → 只做：驗證請求、呼叫 service、回傳回應
-services/         → 業務邏輯（純 Python，無 FastAPI 依賴）
-schemas/          → Pydantic v2 型別定義
-websocket/        → WebSocket 管理
-core/             → 設定與生命週期
+main.py           → Router includes only, < 30 lines
+api/routes/       → Validate request, call service, return response
+services/         → Business logic (pure Python, no FastAPI dependencies)
+schemas/          → Pydantic v2 type definitions
+websocket/        → WebSocket management
+core/             → Configuration and lifecycle
 ```
 
-## 路由規範
+## Route Rules
 
-- 路由函式只負責 I/O 轉換，不含業務邏輯
-- 所有路由必須使用 Pydantic schema（不使用 `dict` 或 `Any`）
-- 路由的 response_model 必須顯式宣告
+- Route functions handle I/O conversion only; no business logic
+- All routes must use Pydantic schemas (no `dict` or `Any`)
+- Routes must declare `response_model` explicitly
 
 ```python
-# ✓ 正確
+# ✓ Correct
 @router.post("/infer", response_model=InferResponse)
 async def infer(payload: InferRequest, cache=Depends(get_model_cache)):
     result = await asyncio.to_thread(service.run, payload, cache)
     return InferResponse(**result)
 
-# ✗ 錯誤：payload 類型不明確，回應未定義型別
+# ✗ Wrong: unclear payload type, undefined response type
 @router.post("/infer")
 async def infer(payload: dict):
     ...
 ```
 
-## 服務層規範
+## Service Layer Rules
 
-- `services/` 中的函式為純 Python，不 import FastAPI
-- 阻塞操作（模型推論、I/O）用 `asyncio.to_thread()` 包裝
-- 共用工具函式放在 `inference_utils.py`，不要重複實作
+- Functions in `services/` are pure Python; do not import FastAPI
+- Wrap blocking operations (model inference, I/O) with `asyncio.to_thread()`
+- Put shared utilities in `inference_utils.py`; do not duplicate logic
 
-## Pydantic 規範
+## Pydantic Rules
 
-- 使用 Pydantic v2 語法（`model_config`, `field_validator`）
-- 不使用 `validator`（v1 語法）
-- 欄位加上 `Field(description=...)` 方便 Swagger 文件
+- Use Pydantic v2 syntax (`model_config`, `field_validator`)
+- Do not use `validator` (v1 syntax)
+- Add `Field(description=...)` on fields for Swagger documentation
 
-## 設定規範
+## Configuration Rules
 
-- 所有設定從 `core/config.py` 的 `settings` 讀取
-- 不在程式碼中硬編碼路徑、port、裝置名稱等
+- Read all settings from `settings` in `core/config.py`
+- Do not hardcode paths, ports, device names, etc. in code
 
 ```python
-# ✓ 正確
+# ✓ Correct
 from app.backend.core.config import settings
 upload_dir = settings.upload_dir
 
-# ✗ 錯誤
+# ✗ Wrong
 UPLOAD_DIR = Path("app/uploads")
 ```
 
-## 模型快取規範
+## Model Cache Rules
 
-- 不要在 route handler 中直接建立模型：`DeepGazeIIE(pretrained=True)` ✗
-- 透過 `model_cache.get(model_name, device)` 取得快取模型 ✓
-- `model_cache.get()` 是阻塞呼叫，必須在 `asyncio.to_thread()` 內執行
+- Do not create models directly in route handlers: `DeepGazeIIE(pretrained=True)` ✗
+- Get cached models via `model_cache.get(model_name, device)` ✓
+- `model_cache.get()` is blocking; must run inside `asyncio.to_thread()`
 
-## Import 規範
+## Import Rules
 
-- 使用絕對 import：`from app.backend.services.xxx import yyy`
-- 不使用相對 import（`from ..services import yyy`）
+- Use absolute imports: `from app.backend.services.xxx import yyy`
+- Do not use relative imports (`from ..services import yyy`)

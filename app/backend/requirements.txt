@@ -1,6 +1,6 @@
-# Web 服務依賴（FastAPI + 週邊）
-# 安裝方式：pip install -r app/backend/requirements.txt
-# 注意：deepgaze_pytorch 的模型依賴請先安裝根目錄的 requirements.txt
+# Web service dependencies (FastAPI + related)
+# Install: pip install -r app/backend/requirements.txt
+# Note: install root requirements.txt first for deepgaze_pytorch model dependencies
 
 fastapi>=0.111.0
 uvicorn[standard]>=0.29.0

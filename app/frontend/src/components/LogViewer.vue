@@ -34,11 +34,11 @@ function onScroll() {
         <span class="log-count">{{ logs.length }}</span>
       </div>
       <div class="log-controls">
-        <label class="autoscroll-toggle" title="自動捲動">
+        <label class="autoscroll-toggle" title="Auto-scroll">
           <input type="checkbox" v-model="autoScroll" />
           <span class="toggle-track"><span class="toggle-thumb"></span></span>
         </label>
-        <button class="btn-clear" @click="emit('clear')" title="清除 Log">
+        <button class="btn-clear" @click="emit('clear')" title="Clear log">
           <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
             <path d="M2 2l7 7M9 2L2 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
           </svg>
@@ -53,7 +53,7 @@ function onScroll() {
           <rect x="3" y="9" width="10" height="2" rx="1" fill="currentColor"/>
           <rect x="3" y="13" width="7" height="2" rx="1" fill="currentColor"/>
         </svg>
-        等待執行...
+        Waiting to run...
       </p>
       <div v-for="(log, i) in logs" :key="i" class="log-row" :class="log.level">
         <span class="log-time">{{ log.time }}</span>
@@ -110,7 +110,7 @@ function onScroll() {
 
 .log-controls { display: flex; align-items: center; gap: 8px; }
 
-/* 自動捲動 Toggle */
+/* Auto-scroll toggle */
 .autoscroll-toggle { cursor: pointer; display: flex; align-items: center; }
 .autoscroll-toggle input { display: none; }
 .toggle-track {
@@ -142,7 +142,7 @@ function onScroll() {
 }
 .btn-clear:hover { background: rgba(251,113,133,0.1); border-color: rgba(251,113,133,0.2); color: var(--accent-rose); }
 
-/* Log 列表 */
+/* Log list */
 .log-list {
   overflow-y: auto; padding: 6px 4px;
   font-family: var(--font-mono); font-size: 10.5px;

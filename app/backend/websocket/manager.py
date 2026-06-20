@@ -1,5 +1,5 @@
 """
-WebSocket 連線池管理
+WebSocket connection pool manager
 """
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from fastapi import WebSocket
 
 
 class ConnectionManager:
-    """管理所有 WebSocket 連線，提供執行緒安全廣播"""
+    """Manage all WebSocket connections with thread-safe broadcast"""
 
     def __init__(self) -> None:
         self.active: list[WebSocket] = []
@@ -31,5 +31,5 @@ class ConnectionManager:
             self.disconnect(ws)
 
 
-# 全域單例
+# Global singleton
 manager = ConnectionManager()

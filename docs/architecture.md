@@ -1,25 +1,25 @@
-﻿# 系統架構
+﻿# System Architecture
 
-## 整體架構圖
+## Overall Architecture Diagram
 
 ```mermaid
 flowchart TD
-    subgraph upstreamZone [UPSTREAM — 禁止手動修改]
-        DG[deepgaze_pytorch/\nDeepGaze I/IIE/III/MSDB 模型]
+    subgraph upstreamZone [UPSTREAM — Do not modify manually]
+        DG[deepgaze_pytorch/\nDeepGaze I/IIE/III/MSDB models]
         HUB[hubconf.py]
         SETUP[setup.py]
     end
 
-    subgraph cliZone [CUSTOM — CLI 工具]
+    subgraph cliZone [CUSTOM — CLI tools]
         PREDICT[predict.py]
         PREDICTB[predict_batch.py]
     end
 
     subgraph backendZone [CUSTOM — app/backend]
-        MAIN[main.py\n入口點 < 30 行]
+        MAIN[main.py\nEntry point < 30 lines]
         subgraph coreGroup [core/]
             CFG[config.py\npydantic-settings]
-            LIFE[lifespan.py\n模型暖機]
+            LIFE[lifespan.py\nModel warm-up]
         end
         subgraph apiGroup [api/routes/]
             RH[health.py]
@@ -27,20 +27,20 @@ flowchart TD
             RInf[inference.py]
         end
         subgraph svcGroup [services/]
-            IU[inference_utils.py\n共用推論工具]
-            MC[model_cache.py\nLRU 快取]
-            IS[image_service.py\n圖片處理]
+            IU[inference_utils.py\nShared inference utilities]
+            MC[model_cache.py\nLRU cache]
+            IS[image_service.py\nImage processing]
         end
         subgraph wsGroup [websocket/]
-            WM[manager.py\n連線池]
+            WM[manager.py\nConnection pool]
             WL[log_stream.py\nWSLogStream]
         end
         SCH[schemas/\nrequests.py\nresponses.py]
     end
 
     subgraph frontendZone [CUSTOM — app/frontend]
-        VUE[App.vue\n主入口]
-        APILAYER[api/deepgaze.ts\n統一 HTTP 層]
+        VUE[App.vue\nMain entry]
+        APILAYER[api/deepgaze.ts\nUnified HTTP layer]
         COMPS[components/\nImageCanvas\nModelConfig\nLogViewer]
         SOCK[composables/useLogSocket.ts]
     end
@@ -74,19 +74,19 @@ flowchart TD
     VUE --> COMPS
 ```
 
-## 目錄結構
+## Directory Structure
 
 ```
 DeepGaze/
-├── deepgaze_pytorch/          [UPSTREAM] 核心模型套件
+├── deepgaze_pytorch/          [UPSTREAM] Core model package
 ├── app/
 │   ├── backend/
-│   │   ├── main.py            入口點（< 30 行，僅 router 掛載）
+│   │   ├── main.py            Entry point (< 30 lines, router mounting only)
 │   │   ├── core/
-│   │   │   ├── config.py      pydantic-settings 設定
-│   │   │   └── lifespan.py    啟動/關閉事件
+│   │   │   ├── config.py      pydantic-settings configuration
+│   │   │   └── lifespan.py    Startup/shutdown events
 │   │   ├── api/
-│   │   │   ├── deps.py        依賴注入
+│   │   │   ├── deps.py        Dependency injection
 │   │   │   └── routes/
 │   │   │       ├── health.py  GET /api/health, GET /api/system
 │   │   │       ├── images.py  POST /api/upload
@@ -95,49 +95,49 @@ DeepGaze/
 │   │   │   ├── requests.py    InferRequest (Pydantic v2)
 │   │   │   └── responses.py   UploadResponse, InferResponse
 │   │   ├── services/
-│   │   │   ├── inference_utils.py  共用推論邏輯（load/centerbias/run_model）
-│   │   │   ├── model_cache.py      LRU 模型快取
-│   │   │   └── image_service.py    圖片儲存與處理
+│   │   │   ├── inference_utils.py  Shared inference logic (load/centerbias/run_model)
+│   │   │   ├── model_cache.py      LRU model cache
+│   │   │   └── image_service.py    Image storage and processing
 │   │   └── websocket/
-│   │       ├── manager.py     ConnectionManager 單例
-│   │       └── log_stream.py  WSLogStream + WS 路由
+│   │       ├── manager.py     ConnectionManager singleton
+│   │       └── log_stream.py  WSLogStream + WS routes
 │   └── frontend/
 │       └── src/
 │           ├── api/
-│           │   └── deepgaze.ts  統一 HTTP API 層
+│           │   └── deepgaze.ts  Unified HTTP API layer
 │           ├── composables/
-│           │   └── useLogSocket.ts  WS 連線
+│           │   └── useLogSocket.ts  WS connection
 │           └── components/
 │               ├── ImageCanvas.vue
 │               ├── ModelConfig.vue
 │               └── LogViewer.vue
-└── docs/                      技術文件（本目錄）
+└── docs/                      Technical documentation (this directory)
 ```
 
-## 推論資料流
+## Inference Data Flow
 
 ```
-用戶上傳圖片
+User uploads image
     → POST /api/upload
-    → image_service.save_upload()  儲存至 app/uploads/
-    → 回傳 file_id + preview base64
+    → image_service.save_upload()  Save to app/uploads/
+    → Return file_id + preview base64
 
-用戶點擊「開始分析」
+User clicks "Start Analysis"
     → POST /api/infer { file_id, model, device, ... }
-    → model_cache.get(model, device)  取得快取模型（首次載入）
-    → asyncio.to_thread(_run)  在執行緒池執行推論
+    → model_cache.get(model, device)  Get cached model (load on first use)
+    → asyncio.to_thread(_run)  Run inference in thread pool
         → inference_utils.load_image()
         → inference_utils.prepare_centerbias()
-        → 模型前向傳播 → log_density
-        → inference_utils.density_to_png_b64()  眼動預測圖疊加
-    → 回傳 { original, saliency, width, height }
-    → 推論 print() 透過 WSLogStream → WebSocket → 前端 LogViewer
+        → Model forward pass → log_density
+        → inference_utils.density_to_png_b64()  Saliency map overlay
+    → Return { original, saliency, width, height }
+    → Inference print() via WSLogStream → WebSocket → frontend LogViewer
 ```
 
-## 模型快取策略
+## Model Cache Strategy
 
-`model_cache.py` 實作 LRU（最近最少使用）快取：
-- Key：`(model_name, device)` 組合
-- 預設容量：2 個模型實例（可由 `MODEL_CACHE_SIZE` 環境變數調整）
-- 淘汰策略：新模型載入時，若快取滿則淘汰最久未使用者
-- 執行緒安全：使用 `threading.Lock`，模型載入在鎖外執行以避免阻塞
+`model_cache.py` implements an LRU (Least Recently Used) cache:
+- Key: `(model_name, device)` tuple
+- Default capacity: 2 model instances (adjustable via `MODEL_CACHE_SIZE` env var)
+- Eviction policy: when cache is full, evict the least recently used entry on new model load
+- Thread safety: uses `threading.Lock`; model loading happens outside the lock to avoid blocking

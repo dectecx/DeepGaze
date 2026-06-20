@@ -1,79 +1,78 @@
-# Upstream 來源說明
+# Upstream Source
 
-本專案 fork 自 [matthias-k/DeepGaze](https://github.com/matthias-k/DeepGaze)（PyTorch DeepGaze 模型實作）。
-
----
-
-## 屬於 Upstream 的檔案（禁止手動修改）
-
-下列檔案直接來自 upstream，不應手動修改。如需更新，請使用下方 SOP 從 upstream 同步。
-
-| 路徑 | 說明 |
-|------|------|
-| `deepgaze_pytorch/` | 核心模型套件（DeepGaze I/IIE/III/MSDB） |
-| `hubconf.py` | PyTorch Hub 入口 |
-| `setup.py` | 套件安裝設定 |
-| `README.md` | 英文官方說明文件 |
-| `Examples.ipynb` | 官方使用範例 Notebook |
-| `train_deepgaze3.ipynb` | DeepGaze III 訓練 Notebook |
-| `figures/` | README 圖片資源 |
+This project is forked from [matthias-k/DeepGaze](https://github.com/matthias-k/DeepGaze) (PyTorch DeepGaze model implementation).
 
 ---
 
-## 我們自行新增的檔案（CUSTOM）
+## Upstream Files (Do Not Modify Manually)
 
-| 路徑 | 說明 |
-|------|------|
-| `app/` | Web 應用（FastAPI 後端 + Vue 3 前端） |
-| `predict.py` | 單張圖片 CLI 推論工具 |
-| `predict_batch.py` | 批次圖片 CLI 推論工具 |
-| `README_ZH.md` | 繁體中文使用說明 |
-| `start.bat` | Windows 一鍵啟動腳本 |
-| `docker-compose.yml` | 容器化部署 |
-| `Dockerfile.backend` | 後端 Docker 映像 |
-| `AGENTS.md` | AI Agent 行為指引 |
-| `UPSTREAM.md` | 本檔案 |
-| `docs/` | 專案技術文件 |
-| `.cursor/rules/` | Cursor IDE 規則 |
+The following files come directly from upstream and should not be modified manually. To update them, use the SOP below to sync from upstream.
+
+| Path | Description |
+|------|-------------|
+| `deepgaze_pytorch/` | Core model package (DeepGaze I/IIE/III/MSDB) |
+| `hubconf.py` | PyTorch Hub entry point |
+| `setup.py` | Package installation configuration |
+| `README.md` | Official English documentation |
+| `Examples.ipynb` | Official usage example notebook |
+| `train_deepgaze3.ipynb` | DeepGaze III training notebook |
+| `figures/` | README image assets |
 
 ---
 
-## 從 Upstream 同步的 SOP
+## Custom Files Added by Us
+
+| Path | Description |
+|------|-------------|
+| `app/` | Web application (FastAPI backend + Vue 3 frontend) |
+| `predict.py` | Single-image CLI inference tool |
+| `predict_batch.py` | Batch image CLI inference tool |
+| `start.bat` | Windows one-click startup script |
+| `docker-compose.yml` | Containerized deployment |
+| `Dockerfile.backend` | Backend Docker image |
+| `AGENTS.md` | AI agent guidelines |
+| `UPSTREAM.md` | This file |
+| `docs/` | Project technical documentation |
+| `.cursor/rules/` | Cursor IDE rules |
+
+---
+
+## SOP for Syncing from Upstream
 
 ```bash
-# 1. 確認目前狀態
-git remote -v   # 應看到 upstream https://github.com/matthias-k/DeepGaze
+# 1. Check current state
+git remote -v   # Should show upstream https://github.com/matthias-k/DeepGaze
 
-# 2. 拉取 upstream 最新變更
+# 2. Fetch latest upstream changes
 git fetch upstream
 
-# 3. 比較差異（確認有哪些更新）
+# 3. Compare diffs (see what changed)
 git diff upstream/main -- deepgaze_pytorch/
 git diff upstream/main -- hubconf.py setup.py
 
-# 4. 選擇性更新特定目錄（最安全）
+# 4. Selectively update a specific directory (safest)
 git checkout upstream/main -- deepgaze_pytorch/
 
-# 5. 或合併整個 upstream（謹慎）
+# 5. Or merge entire upstream (use with caution)
 git merge upstream/main --allow-unrelated-histories
 ```
 
-詳細說明請參閱 [docs/upstream-sync.md](docs/upstream-sync.md)。
+See [docs/upstream-sync.md](docs/upstream-sync.md) for details.
 
 ---
 
-## 必須修改 Upstream 檔案的情況
+## When You Must Modify Upstream Files
 
-極少數情況下如需修改 upstream 檔案，請：
+In rare cases where upstream files must be modified:
 
-1. 在檔案頂端加上標記：
+1. Add a marker at the top of the file:
    ```python
-   # [CUSTOM MODIFICATION] reason: <說明> date: YYYY-MM-DD
+   # [CUSTOM MODIFICATION] reason: <description> date: YYYY-MM-DD
    ```
-2. 在此檔案的「已修改的 Upstream 檔案」區塊記錄
+2. Record it in the "Modified Upstream Files" section of this file
 
 ---
 
-## 已修改的 Upstream 檔案
+## Modified Upstream Files
 
-> 目前無任何修改。`deepgaze_pytorch/` 與 upstream/main 完全一致（最後驗證：2026-06-20）。
+> Currently no modifications. `deepgaze_pytorch/` matches upstream/main exactly (last verified: 2026-06-20).

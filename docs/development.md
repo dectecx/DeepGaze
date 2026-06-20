@@ -1,18 +1,18 @@
-# 本地開發指南
+# Local Development Guide
 
-## 環境需求
+## Requirements
 
-| 工具 | 最低版本 |
-|------|---------|
+| Tool | Minimum Version |
+|------|-----------------|
 | Python | 3.10+ |
 | Node.js | 18+ |
-| CUDA（可選）| 11.8+ |
+| CUDA (optional) | 11.8+ |
 
 ---
 
-## 首次設定
+## Initial Setup
 
-### 1. 建立 Python 虛擬環境
+### 1. Create Python Virtual Environment
 
 ```bash
 cd DeepGaze
@@ -25,29 +25,29 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
-### 2. 安裝 Python 依賴
+### 2. Install Python Dependencies
 
 ```bash
-# 安裝 deepgaze_pytorch 模型依賴（upstream requirements）
+# Install deepgaze_pytorch model dependencies (upstream requirements)
 pip install -r requirements.txt
 
-# 安裝 web 服務依賴
+# Install web service dependencies
 pip install -r app/backend/requirements.txt
 
-# 安裝 deepgaze_pytorch 套件本身（editable 模式）
+# Install deepgaze_pytorch package itself (editable mode)
 pip install -e .
 ```
 
-### 3. 下載 Centerbias 權重（可選）
+### 3. Download Centerbias Weights (Optional)
 
 ```bash
-# 下載 centerbias_mit1003.npy 至專案根目錄
-# 不下載時模型仍可運作（使用零偏差）
+# Download centerbias_mit1003.npy to project root
+# Model still works without it (uses zero bias)
 curl -L -o centerbias_mit1003.npy \
   https://github.com/matthias-k/DeepGaze/releases/download/v1.0.0/centerbias_mit1003.npy
 ```
 
-### 4. 安裝前端依賴
+### 4. Install Frontend Dependencies
 
 ```bash
 cd app/frontend
@@ -56,76 +56,76 @@ npm install
 
 ---
 
-## 啟動開發伺服器
+## Start Development Servers
 
-### 方法 A：一鍵啟動（Windows）
+### Method A: One-Click Start (Windows)
 
 ```bat
 start.bat
 ```
 
-### 方法 B：手動分別啟動
+### Method B: Start Separately (Manual)
 
-**後端**（終端機 1）：
+**Backend** (terminal 1):
 ```bash
 cd DeepGaze
 python -m app.backend.main
-# 或使用 uvicorn reload：
+# Or use uvicorn with reload:
 uvicorn app.backend.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-**前端**（終端機 2）：
+**Frontend** (terminal 2):
 ```bash
 cd app/frontend
 npm run dev
 ```
 
-### 存取點
+### Access Points
 
-| 服務 | URL |
-|------|-----|
-| 前端 | http://localhost:5173 |
-| 後端 API | http://localhost:8000 |
+| Service | URL |
+|---------|-----|
+| Frontend | http://localhost:5173 |
+| Backend API | http://localhost:8000 |
 | Swagger UI | http://localhost:8000/docs |
 | ReDoc | http://localhost:8000/redoc |
 
 ---
 
-## 環境變數
+## Environment Variables
 
-在 `app/backend/.env` 建立（不強制，有預設值）：
+Create `app/backend/.env` (optional; defaults are provided):
 
 ```env
-# 推論預設值
+# Inference defaults
 DEFAULT_MODEL=IIE
 DEFAULT_DEVICE=cpu
 DEFAULT_MAX_SIDE=1024
 DEFAULT_PIXEL_PER_DVA=35.0
 
-# 模型快取大小（每個模型約 1-4 GB）
+# Model cache size (each model is roughly 1-4 GB)
 MODEL_CACHE_SIZE=2
 
-# CORS 允許的 Origin（生產環境請設定具體網域）
+# CORS allowed origins (set specific domains in production)
 CORS_ORIGINS=["http://localhost:5173"]
 ```
 
 ---
 
-## 專案結構說明
+## Project Structure
 
-請參閱 [architecture.md](architecture.md)。
+See [architecture.md](architecture.md).
 
 ---
 
-## CLI 工具
+## CLI Tools
 
-### 單張圖片推論
+### Single Image Inference
 
 ```bash
 python predict.py --image path/to/image.jpg --model IIE --device cpu
 ```
 
-### 批次推論
+### Batch Inference
 
 ```bash
 python predict_batch.py --input_dir samples/ --output_dir results/ --model IIE
@@ -133,20 +133,20 @@ python predict_batch.py --input_dir samples/ --output_dir results/ --model IIE
 
 ---
 
-## 常見問題
+## FAQ
 
-### Q：啟動後端時出現 `ImportError: No module named 'deepgaze_pytorch'`
+### Q: `ImportError: No module named 'deepgaze_pytorch'` when starting the backend
 
-確認已安裝套件：`pip install -e .`，或確認在專案根目錄執行。
+Confirm the package is installed: `pip install -e .`, or ensure you run from the project root.
 
-### Q：`ModuleNotFoundError: No module named 'pydantic_settings'`
+### Q: `ModuleNotFoundError: No module named 'pydantic_settings'`
 
-執行：`pip install -r app/backend/requirements.txt`
+Run: `pip install -r app/backend/requirements.txt`
 
-### Q：模型第一次推論很慢
+### Q: First inference is very slow
 
-正常現象。首次推論需要從 GitHub Releases 下載預訓練權重（數百 MB），之後會快取在本機。
+This is expected. The first inference downloads pretrained weights from GitHub Releases (hundreds of MB); they are cached locally afterward.
 
-### Q：`cuda_available: false` 但我有 GPU
+### Q: `cuda_available: false` but I have a GPU
 
-確認已安裝對應 CUDA 版本的 PyTorch：`pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121`
+Confirm you installed the PyTorch build for your CUDA version: `pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121`

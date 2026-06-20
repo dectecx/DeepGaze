@@ -1,16 +1,16 @@
 ---
-description: Upstream 邊界規範 — 禁止修改的檔案與正確的 deepgaze_pytorch 使用方式
+description: Upstream boundary rules — files that must not be modified and correct deepgaze_pytorch usage
 globs: ["deepgaze_pytorch/**", "hubconf.py", "setup.py"]
 alwaysApply: true
 ---
 
-# Upstream 邊界規範
+# Upstream Boundary Rules
 
-## 禁止修改的檔案
+## Files That Must Not Be Modified
 
-下列檔案來自 upstream (matthias-k/DeepGaze)，**絕對不能手動修改**：
+The following files come from upstream (matthias-k/DeepGaze) and **must never be modified manually**:
 
-- `deepgaze_pytorch/**` — 所有模型相關程式碼
+- `deepgaze_pytorch/**` — All model-related code
 - `hubconf.py`
 - `setup.py`
 - `README.md`
@@ -18,42 +18,42 @@ alwaysApply: true
 - `train_deepgaze3.ipynb`
 - `figures/`
 
-## 正確的 deepgaze_pytorch 使用方式
+## Correct deepgaze_pytorch Usage
 
-**錯誤**（不允許）：
+**Wrong** (not allowed):
 ```python
-# 在 route handler 或任何自訂檔案中直接載入模型
+# Load model directly in route handler or any custom file
 import deepgaze_pytorch
 model = deepgaze_pytorch.DeepGazeIIE(pretrained=True)  # ✗
 ```
 
-**正確**：
+**Correct**:
 ```python
-# 透過 model_cache 取得快取模型
+# Get cached model via model_cache
 from app.backend.services.model_cache import model_cache
 model = model_cache.get("IIE", "cpu")  # ✓
 
-# 或呼叫 inference_utils 的高層 API
+# Or call the high-level API in inference_utils
 from app.backend.services.inference_utils import run_model
 log_density = run_model("IIE", "cpu", image, centerbias)  # ✓
 ```
 
-## 新增功能的正確位置
+## Where to Add New Features
 
-| 需求 | 正確位置 |
-|------|---------|
-| 推論邏輯 | `app/backend/services/inference_utils.py` |
-| 圖片處理 | `app/backend/services/image_service.py` |
-| 模型快取策略 | `app/backend/services/model_cache.py` |
-| 新增 API 端點 | `app/backend/api/routes/` |
+| Need | Correct Location |
+|------|------------------|
+| Inference logic | `app/backend/services/inference_utils.py` |
+| Image processing | `app/backend/services/image_service.py` |
+| Model cache strategy | `app/backend/services/model_cache.py` |
+| New API endpoint | `app/backend/api/routes/` |
 
-## Upstream 同步
+## Upstream Sync
 
-需要更新模型時，執行：
+When models need updating, run:
 ```bash
 git fetch upstream
 git diff upstream/main -- deepgaze_pytorch/
 git checkout upstream/main -- deepgaze_pytorch/
 ```
 
-詳見 `docs/upstream-sync.md`。
+See `docs/upstream-sync.md` for details.

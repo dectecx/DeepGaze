@@ -1,13 +1,13 @@
 """
-DeepGaze Web UI — FastAPI 入口點
-所有業務邏輯請參閱 api/routes/、services/、websocket/。
+DeepGaze Web UI — FastAPI entry point.
+See api/routes/, services/, and websocket/ for business logic.
 """
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-# 將專案根目錄加入 Python 路徑（供 deepgaze_pytorch 引用）
+# Add project root to Python path (for deepgaze_pytorch imports)
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from fastapi import FastAPI

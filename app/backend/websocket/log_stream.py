@@ -1,6 +1,6 @@
 """
-WebSocket Log 串流
-WSLogStream 攔截 stdout（print），透過 WebSocket 即時廣播至前端。
+WebSocket log stream.
+WSLogStream intercepts stdout (print) and broadcasts to the frontend via WebSocket in real time.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ router = APIRouter()
 
 
 class WSLogStream:
-    """將 print 輸出轉發至所有 WebSocket 客戶端（執行緒安全）"""
+    """Forward print output to all WebSocket clients (thread-safe)"""
 
     def __init__(self, level: str = "info", loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
         self.level = level
@@ -37,7 +37,7 @@ class WSLogStream:
 
 @router.websocket("/ws/log")
 async def ws_log(websocket: WebSocket) -> None:
-    """WebSocket 端點：接收即時 Log 廣播"""
+    """WebSocket endpoint: receive real-time log broadcasts"""
     await manager.connect(websocket)
     try:
         while True:

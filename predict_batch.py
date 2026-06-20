@@ -1,6 +1,6 @@
 """
-DeepGaze 批次圖片預測工具
-一次處理一個資料夾內的所有圖片
+DeepGaze batch image prediction tool.
+Process all images in a folder at once.
 """
 import argparse
 import os
@@ -60,14 +60,14 @@ def save_result(image: np.ndarray, log_density: np.ndarray, output_path: str):
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description='DeepGaze 批次圖片預測工具')
-    parser.add_argument('input_dir', help='輸入圖片資料夾')
-    parser.add_argument('--output-dir', '-o', default=None, help='輸出資料夾（預設：input_dir/saliency_output）')
-    parser.add_argument('--model', '-m', default='IIE', choices=['I', 'IIE', 'MSDB'], help='模型選擇（預設 IIE）')
-    parser.add_argument('--centerbias', '-c', default=None, help='centerbias_mit1003.npy 路徑')
-    parser.add_argument('--device', '-d', default=None, help='cuda 或 cpu')
-    parser.add_argument('--resize', type=int, default=None, help='長邊最大像素數')
-    parser.add_argument('--pixel-per-dva', type=float, default=35.0, help='MSDB 模型專用：每視角度像素數')
+    parser = argparse.ArgumentParser(description='DeepGaze batch image prediction tool')
+    parser.add_argument('input_dir', help='Input image folder')
+    parser.add_argument('--output-dir', '-o', default=None, help='Output folder (default: input_dir/saliency_output)')
+    parser.add_argument('--model', '-m', default='IIE', choices=['I', 'IIE', 'MSDB'], help='Model selection (default IIE)')
+    parser.add_argument('--centerbias', '-c', default=None, help='Path to centerbias_mit1003.npy')
+    parser.add_argument('--device', '-d', default=None, help='cuda or cpu')
+    parser.add_argument('--resize', type=int, default=None, help='Max longer-side pixels')
+    parser.add_argument('--pixel-per-dva', type=float, default=35.0, help='MSDB only: pixels per degree of visual angle')
     return parser.parse_args()
 
 
@@ -75,26 +75,26 @@ def main():
     args = parse_args()
 
     device = args.device or ('cuda' if torch.cuda.is_available() else 'cpu')
-    print(f'[裝置] {device}')
+    print(f'[Device] {device}')
 
     input_dir = Path(args.input_dir)
     if not input_dir.is_dir():
-        print(f'[錯誤] 找不到資料夾：{input_dir}')
+        print(f'[Error] Folder not found: {input_dir}')
         sys.exit(1)
 
     output_dir = Path(args.output_dir) if args.output_dir else input_dir / 'saliency_output'
     output_dir.mkdir(parents=True, exist_ok=True)
-    print(f'[輸出] 儲存至：{output_dir}')
+    print(f'[Output] Saving to: {output_dir}')
 
     image_paths = [p for p in sorted(input_dir.iterdir()) if p.suffix.lower() in SUPPORTED_EXTS]
     if not image_paths:
-        print('[警告] 找不到任何支援的圖片格式。')
+        print('[Warning] No supported image formats found.')
         sys.exit(0)
-    print(f'[找到] {len(image_paths)} 張圖片')
+    print(f'[Found] {len(image_paths)} images')
 
-    # 載入模型（只載入一次）
+    # Load model once
     import deepgaze_pytorch
-    print(f'[載入] DeepGaze{args.model} 模型...')
+    print(f'[Load] DeepGaze{args.model} model...')
     if args.model == 'I':
         model = deepgaze_pytorch.DeepGazeI(pretrained=True).to(device)
     elif args.model == 'IIE':
@@ -104,7 +104,7 @@ def main():
     model.eval()
 
     for i, img_path in enumerate(image_paths, 1):
-        print(f'[{i}/{len(image_paths)}] 處理：{img_path.name}')
+        print(f'[{i}/{len(image_paths)}] Processing: {img_path.name}')
         try:
             image = load_image(str(img_path))
             if args.resize:
@@ -130,9 +130,9 @@ def main():
             save_result(image, log_density_np, str(out_path))
 
         except Exception as e:
-            print(f'  [跳過] {img_path.name}：{e}')
+            print(f'  [Skip] {img_path.name}: {e}')
 
-    print(f'\n[完成] 所有結果已儲存至 {output_dir}')
+    print(f'\n[Done] All results saved to {output_dir}')
 
 
 if __name__ == '__main__':

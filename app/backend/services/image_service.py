@@ -1,6 +1,6 @@
 ﻿"""
-圖片服務
-處理上傳、縮放、centerbias 準備、眼動預測圖合成等圖片相關邏輯。
+Image service.
+Handles upload, resize, centerbias preparation, saliency composition, and related image logic.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from app.backend.services.inference_utils import (
 
 
 def save_upload(content: bytes, original_filename: str) -> tuple[str, Path]:
-    """儲存上傳檔案，回傳 (file_id, dest_path)"""
+    """Save uploaded file; return (file_id, dest_path)"""
     file_id = str(uuid.uuid4())
     ext = Path(original_filename).suffix.lower() or ".png"
     dest = settings.upload_dir / f"{file_id}{ext}"
@@ -34,7 +34,7 @@ def save_upload(content: bytes, original_filename: str) -> tuple[str, Path]:
 
 
 def make_preview(content: bytes) -> tuple[np.ndarray, str]:
-    """從檔案 bytes 產生預覽 base64，回傳 (image_array, preview_data_uri)"""
+    """Generate preview base64 from file bytes; return (image_array, preview_data_uri)"""
     image = np.array(Image.open(io.BytesIO(content)).convert("RGB"))
     return image, image_to_png_b64(image)
 
@@ -49,20 +49,20 @@ def run_inference_sync(
     cached_model=None,
 ) -> dict:
     """
-    同步執行推論（應在 asyncio.to_thread 中呼叫）。
-    若 cached_model 為 None 則每次重新載入（相容舊行為）。
+    Run inference synchronously (call inside asyncio.to_thread).
+    If cached_model is None, reload model on each call (legacy behavior).
     """
     image = load_image(image_path)
     h0, w0 = image.shape[:2]
-    print(f"[圖片] 原始大小：{w0}×{h0}")
+    print(f"[Image] Original size: {w0}×{h0}")
 
     image = maybe_resize(image, resize)
     h, w = image.shape[:2]
     if resize and (h, w) != (h0, w0):
-        print(f"[圖片] 縮放後：{w}×{h}")
+        print(f"[Image] Resized to: {w}×{h}")
 
     centerbias = prepare_centerbias(image, settings.root_dir)
-    print(f"[推論] 模型：DeepGaze{model_name}，裝置：{device}")
+    print(f"[Inference] Model: DeepGaze{model_name}, device: {device}")
 
     if cached_model is not None:
         import torch
@@ -81,7 +81,7 @@ def run_inference_sync(
                     fx = np.array([f["x"] for f in fixations], dtype=np.float32)
                     fy = np.array([f["y"] for f in fixations], dtype=np.float32)
                 else:
-                    print("[提示] 未提供眼動歷史，使用圖片中央作為起始點")
+                    print("[Note] No fixation history provided; using image center as starting point")
                     fx = np.array([w / 2], dtype=np.float32)
                     fy = np.array([h / 2], dtype=np.float32)
                 import torch as _t
@@ -91,11 +91,11 @@ def run_inference_sync(
             elif model_name == "MSDB":
                 log_density = cached_model(img_t, cb_t, pixel_per_dva=pixel_per_dva, dataset=None).squeeze().cpu().numpy()
             else:
-                raise ValueError(f"未知模型：{model_name}")
+                raise ValueError(f"Unknown model: {model_name}")
     else:
         log_density = run_model(model_name, device, image, centerbias, fixations, pixel_per_dva)
 
-    print("[完成] 推論完成，產生眼動預測圖中...")
+    print("[Done] Inference complete; generating saliency map...")
     return {
         "original": image_to_png_b64(image),
         "saliency": density_to_png_b64(image, log_density),

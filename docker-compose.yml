@@ -1,7 +1,7 @@
 version: "3.9"
 
 services:
-  # ── FastAPI 後端 ───────────────────────────────────────
+  # ── FastAPI backend ───────────────────────────────────────
   backend:
     build:
       context: .
@@ -9,14 +9,14 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      # centerbias 權重（可選，不存在時使用零偏差）
+      # centerbias weights (optional; uses zero bias if missing)
       - ./centerbias_mit1003.npy:/workspace/centerbias_mit1003.npy:ro
-      # 上傳暫存（持久化）
+      # Upload temp storage (persistent)
       - uploads:/workspace/app/uploads
     environment:
-      - DEFAULT_DEVICE=cpu    # 改為 cuda 以啟用 GPU
-    # GPU 支援（需要 nvidia-container-toolkit）
-    # 取消下方 deploy 區塊的注解以啟用 GPU：
+      - DEFAULT_DEVICE=cpu    # Change to cuda to enable GPU
+    # GPU support (requires nvidia-container-toolkit)
+    # Uncomment the deploy block below to enable GPU:
     # deploy:
     #   resources:
     #     reservations:
@@ -25,7 +25,7 @@ services:
     #           count: 1
     #           capabilities: [gpu]
 
-  # ── Vue 3 前端（開發模式）─────────────────────────────
+  # ── Vue 3 frontend (dev mode) ──────────────────────────────
   frontend:
     image: node:22-alpine
     working_dir: /app

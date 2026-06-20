@@ -9,9 +9,9 @@ export interface Fixation {
 const props = defineProps<{
   imageSrc: string       // base64 or URL
   saliencySrc?: string   // base64 overlay result
-  width: number          // 當前顯示圖（原始或眼動預測圖）的尺寸，用於計算 canvas 大小
+  width: number          // Current display image size (original or saliency), for canvas sizing
   height: number
-  nativeWidth: number    // 原始圖尺寸（注視點座標所在的座標空間，永不改變）
+  nativeWidth: number    // Original image size (fixation coordinate space, never changes)
   nativeHeight: number
   modelName: string
   fixations: Fixation[]
@@ -24,22 +24,22 @@ const emit = defineEmits<{
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const containerEl = ref<HTMLDivElement | null>(null)
 
-// 縮放比例（畫布顯示尺寸 / 實際圖片尺寸）
+// Scale ratio (canvas display size / actual image size)
 const scale = ref(1)
 
-// 拖曳狀態
+// Drag state
 const dragging = ref<number | null>(null)  // index of fixation being dragged
 const dragOffset = ref({ x: 0, y: 0 })
 
-// 圖片快取：避免每次 draw() 都重新 new Image() → clearRect 後非同步載入造成閃爍
+// Image cache: avoid new Image() on every draw() → flicker from async load after clearRect
 const imgCache = new Map<string, HTMLImageElement>()
 
-// rAF 節流：拖曳時最多 60fps emit，避免高頻重繪
+// rAF throttle: emit at most 60fps while dragging
 let dragRafId: number | null = null
 
-// ── 座標轉換 ──────────────────────────────────────────────
-// 注視點座標永遠在原始圖（nativeWidth x nativeHeight）的座標空間
-// 無論目前顯示的是原始圖還是尺寸不同的眼動預測圖，都用比例映射，確保位置正確
+// ── Coordinate conversion ──────────────────────────────────────────────
+// Fixation coordinates always live in original image space (nativeWidth x nativeHeight)
+// Map proportionally whether showing original or differently sized saliency image
 
 function canvasToImage(cx: number, cy: number): Fixation {
   const rect = canvasEl.value!.getBoundingClientRect()
@@ -57,7 +57,7 @@ function imageToCanvas(ix: number, iy: number): { x: number; y: number } {
   }
 }
 
-// ── 計算縮放比例 ──────────────────────────────────────────
+// ── Compute scale ratio ──────────────────────────────────────────
 function computeScale() {
   if (!containerEl.value || !props.width) return
   const maxW = containerEl.value.clientWidth
@@ -68,7 +68,7 @@ function computeScale() {
   }
 }
 
-// ── 繪製 ──────────────────────────────────────────────────
+// ── Draw ──────────────────────────────────────────────────
 function renderFrame(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, img: HTMLImageElement) {
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
@@ -77,7 +77,7 @@ function renderFrame(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, i
   const pts = props.fixations
   if (pts.length === 0) return
 
-  // 連線（漸層）
+  // Connect lines (gradient)
   if (pts.length > 1) {
     for (let i = 0; i < pts.length - 1; i++) {
       const a = imageToCanvas(pts[i].x, pts[i].y)
@@ -95,27 +95,27 @@ function renderFrame(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, i
     }
   }
 
-  // 節點
+  // Nodes
   pts.forEach((pt, i) => {
     const { x, y } = imageToCanvas(pt.x, pt.y)
     const isLast = i === pts.length - 1
     const r = isLast ? 10 : 7
 
-    // 外光暈
+    // Outer glow
     const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2)
     glow.addColorStop(0, isLast ? 'rgba(212,151,58,0.35)' : 'rgba(167,139,250,0.25)')
     glow.addColorStop(1, 'rgba(0,0,0,0)')
     ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, Math.PI * 2)
     ctx.fillStyle = glow; ctx.fill()
 
-    // 主圓
+    // Main circle
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2)
     ctx.fillStyle = isLast ? 'rgba(212,151,58,0.9)' : 'rgba(255,255,255,0.75)'
     ctx.fill()
     ctx.strokeStyle = isLast ? 'rgba(212,151,58,1)' : 'rgba(167,139,250,0.8)'
     ctx.lineWidth = 1.5; ctx.stroke()
 
-    // 序號
+    // Index label
     ctx.fillStyle = isLast ? '#1a1a0a' : '#1a1a2e'
     ctx.font = `600 ${isLast ? 10 : 8}px 'DM Sans', system-ui`
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
@@ -130,14 +130,14 @@ function draw() {
   const src = props.saliencySrc || props.imageSrc
   if (!src) return
 
-  // 若快取中已有圖片，直接同步繪製（clearRect + drawImage 同一幀完成，不閃爍）
+  // If cached, draw synchronously (clearRect + drawImage in same frame, no flicker)
   const cached = imgCache.get(src)
   if (cached) {
     renderFrame(ctx, canvas, cached)
     return
   }
 
-  // 首次載入：等圖片載入後才清除並繪製
+  // First load: wait for image before clear and draw
   const img = new Image()
   img.onload = () => {
     imgCache.set(src, img)
@@ -149,10 +149,10 @@ function draw() {
 watch([() => props.imageSrc, () => props.saliencySrc, () => props.fixations, scale], draw, { deep: true })
 watch([() => props.width, () => props.height], () => { computeScale(); draw() })
 
-// ── 找最近的點（用於拖曳/刪除） ───────────────────────────
+// ── Find nearest point (for drag/delete) ───────────────────────────
 function findNearest(imageX: number, imageY: number, thresholdPx = 18): number {
   const canvas = canvasEl.value
-  // 將螢幕像素門檻換算成原始圖座標空間的距離
+  // Convert screen pixel threshold to native image coordinate space
   const thresholdNative = canvas
     ? thresholdPx * props.nativeWidth / canvas.width
     : thresholdPx
@@ -165,15 +165,15 @@ function findNearest(imageX: number, imageY: number, thresholdPx = 18): number {
   return best
 }
 
-// ── 滑鼠事件 ──────────────────────────────────────────────
+// ── Mouse events ──────────────────────────────────────────────
 function onMouseDown(e: MouseEvent) {
   if (props.modelName !== 'III') return
-  // 顯示眼動預測圖時為唯讀（注視點僅供疊加顯示，不允許編輯）
+  // Read-only when saliency is shown (fixations overlay only, no editing)
   if (props.saliencySrc) return
   const { x, y } = canvasToImage(e.clientX, e.clientY)
 
   if (e.button === 2) {
-    // 右鍵刪除最近點
+    // Right-click: delete nearest point
     const idx = findNearest(x, y)
     if (idx >= 0) {
       const updated = props.fixations.filter((_, i) => i !== idx)
@@ -182,7 +182,7 @@ function onMouseDown(e: MouseEvent) {
     return
   }
 
-  // 左鍵：看是否點到現有點（拖曳），否則新增
+  // Left-click: drag existing point or add new one
   const idx = findNearest(x, y)
   if (idx >= 0) {
     dragging.value = idx
@@ -194,7 +194,7 @@ function onMouseDown(e: MouseEvent) {
 
 function onMouseMove(e: MouseEvent) {
   if (dragging.value === null || props.modelName !== 'III') return
-  if (dragRafId !== null) return  // 等待下一幀，丟棄中間多餘的事件
+  if (dragRafId !== null) return  // Wait for next frame; drop intermediate events
   dragRafId = requestAnimationFrame(() => {
     dragRafId = null
     if (dragging.value === null) return
@@ -217,7 +217,7 @@ function onContextMenu(e: MouseEvent) {
   e.preventDefault()
 }
 
-// ── 觸控支援 ──────────────────────────────────────────────
+// ── Touch support ──────────────────────────────────────────────
 function onTouchStart(e: TouchEvent) {
   if (props.modelName !== 'III' || e.touches.length !== 1) return
   if (props.saliencySrc) return
@@ -255,7 +255,7 @@ function onTouchEnd() {
   dragging.value = null
 }
 
-// ── 生命週期 ──────────────────────────────────────────────
+// ── Lifecycle ──────────────────────────────────────────────
 const resizeObserver = new ResizeObserver(() => { computeScale(); draw() })
 
 onMounted(() => {
@@ -283,17 +283,17 @@ onUnmounted(() => resizeObserver.disconnect())
     />
 
     <div v-if="modelName === 'III' && !saliencySrc" class="canvas-hint">
-      左鍵點擊新增注視點 ・ 右鍵刪除 ・ 拖曳移動
+      Left-click to add fixation · Right-click to delete · Drag to move
     </div>
     <div v-if="modelName === 'III' && saliencySrc && fixations.length > 0" class="canvas-hint canvas-hint--readonly">
-      注視點疊加顯示中（如需編輯請切換至「原始」視圖）
+      Fixations overlaid (switch to Original view to edit)
     </div>
 
     <div v-if="modelName === 'III' && fixations.length > 0" class="fixation-list">
       <span v-for="(pt, i) in fixations" :key="i" class="fixation-tag">
         {{ i + 1 }}: ({{ pt.x }}, {{ pt.y }})
       </span>
-      <button v-if="!saliencySrc" class="btn-clear" @click="emit('update:fixations', [])">清除全部</button>
+      <button v-if="!saliencySrc" class="btn-clear" @click="emit('update:fixations', [])">Clear all</button>
     </div>
   </div>
 </template>

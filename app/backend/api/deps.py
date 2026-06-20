@@ -1,5 +1,5 @@
 """
-FastAPI 依賴注入
+FastAPI dependency injection
 """
 from __future__ import annotations
 
@@ -7,5 +7,5 @@ from app.backend.services.model_cache import model_cache
 
 
 def get_model_cache():
-    """取得全域模型快取單例"""
+    """Return global model cache singleton"""
     return model_cache
