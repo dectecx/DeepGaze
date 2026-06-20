@@ -14,6 +14,7 @@ from app.backend.core.config import settings
 from app.backend.schemas.requests import BatchInferRequest, InferRequest
 from app.backend.schemas.responses import BatchInferResponse, BatchInferResultItem, InferResponse
 from app.backend.services.image_service import run_batch_inference_sync, run_inference_sync
+from app.backend.services.upload_cleanup import max_total_bytes, uploads_stats
 from app.backend.websocket.log_stream import WSLogStream
 from app.backend.websocket.manager import manager
 
@@ -89,6 +90,18 @@ async def infer_batch(
         return JSONResponse(
             status_code=400,
             content={"error": f"At most {settings.batch_max_files} images per batch"},
+        )
+
+    _, upload_bytes = uploads_stats()
+    if upload_bytes > max_total_bytes():
+        return JSONResponse(
+            status_code=507,
+            content={
+                "error": (
+                    f"Upload storage exceeds {settings.upload_max_total_mb} MB limit. "
+                    "Run cleanup before batch inference."
+                ),
+            },
         )
 
     loop = asyncio.get_event_loop()

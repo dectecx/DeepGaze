@@ -1,0 +1,141 @@
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue'
+import { cleanupUploads, getUploadsStatus, type UploadsStatus } from '../api/deepgaze'
+
+const props = defineProps<{ onLog?: (text: string, level?: 'info' | 'warn' | 'error') => void }>()
+const emit = defineEmits<{ refreshed: [status: UploadsStatus] }>()
+
+const status = ref<UploadsStatus | null>(null)
+const cleanupMinutes = ref(60)
+const cleaning = ref(false)
+
+const usageLabel = computed(() => {
+  if (!status.value) return '—'
+  const mb = (status.value.total_bytes / (1024 * 1024)).toFixed(1)
+  return `${mb} / ${status.value.max_total_mb} MB`
+})
+
+async function refresh() {
+  try {
+    status.value = await getUploadsStatus()
+    emit('refreshed', status.value)
+  } catch {
+    props.onLog?.('[Error] Failed to load upload storage status', 'error')
+  }
+}
+
+async function runCleanup() {
+  if (cleaning.value) return
+  cleaning.value = true
+  const mins = cleanupMinutes.value
+  props.onLog?.(
+    mins <= 0
+      ? '[Cleanup] Deleting all uploads...'
+      : `[Cleanup] Deleting uploads older than ${mins} min...`,
+  )
+  try {
+    const result = await cleanupUploads(mins)
+    await refresh()
+    const freedMb = (result.freed_bytes / (1024 * 1024)).toFixed(1)
+    props.onLog?.(
+      `[Cleanup] Removed ${result.deleted_count} file(s), freed ${freedMb} MB · ${result.remaining_count} remaining`,
+    )
+  } catch (e: any) {
+    props.onLog?.(`[Error] Cleanup failed: ${e.response?.data?.error ?? e.message}`, 'error')
+  } finally {
+    cleaning.value = false
+  }
+}
+
+onMounted(refresh)
+
+defineExpose({ refresh, status })
+</script>
+
+<template>
+  <section v-if="status" class="storage-card">
+    <div class="storage-header">
+      <span class="storage-title">Upload Storage</span>
+      <span class="storage-usage">{{ usageLabel }}</span>
+    </div>
+    <div class="usage-bar">
+      <div class="usage-fill" :style="{ width: `${Math.min(status.usage_percent, 100)}%` }" :class="{ warn: status.usage_percent >= 80 }" />
+    </div>
+    <p class="storage-meta">
+      {{ status.file_count }} file(s) · max {{ status.max_file_mb }} MB/file · batch ≤ {{ status.batch_max_files }}
+    </p>
+
+    <div class="cleanup-row">
+      <label class="cleanup-label">
+        Older than (min)
+        <input
+          type="number" min="0" step="1" class="cleanup-input"
+          v-model.number="cleanupMinutes"
+          title="0 = delete all uploads"
+        />
+      </label>
+      <button class="btn-cleanup" :disabled="cleaning" @click="runCleanup">
+        {{ cleaning ? '…' : 'Clean' }}
+      </button>
+    </div>
+    <p class="cleanup-hint">Set minutes to 0 to delete all uploads.</p>
+  </section>
+</template>
+
+<style scoped>
+.storage-card {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 8px;
+  box-shadow: var(--shadow-card);
+}
+.storage-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.storage-title {
+  font-size: 10px; font-weight: 500; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--text-muted);
+}
+.storage-usage {
+  font-family: var(--font-mono); font-size: 10px; color: var(--text-secondary);
+}
+.usage-bar {
+  height: 4px; border-radius: 2px;
+  background: var(--bg-inset); overflow: hidden;
+}
+.usage-fill {
+  height: 100%; border-radius: 2px;
+  background: linear-gradient(90deg, #4c3fb0, #7c3aed);
+  transition: width 0.3s ease;
+}
+.usage-fill.warn { background: linear-gradient(90deg, #b45309, #f59e0b); }
+
+.storage-meta { font-size: 10px; color: var(--text-muted); line-height: 1.4; }
+
+.cleanup-row { display: flex; gap: 8px; align-items: flex-end; }
+.cleanup-label {
+  flex: 1; display: flex; flex-direction: column; gap: 4px;
+  font-size: 10px; color: var(--text-muted);
+}
+.cleanup-input {
+  padding: 5px 8px; border-radius: var(--radius-sm);
+  background: var(--bg-elevated); border: 1px solid var(--border-soft);
+  color: var(--text-primary); font-size: 12px; font-family: var(--font-mono);
+}
+.cleanup-input:focus { outline: none; border-color: var(--accent-violet); }
+.btn-cleanup {
+  font-size: 11px; padding: 6px 12px; border-radius: var(--radius-sm);
+  background: var(--bg-surface); border: 1px solid var(--border-faint);
+  color: var(--text-secondary); cursor: pointer; transition: all 0.2s;
+  font-family: var(--font-body); white-space: nowrap;
+}
+.btn-cleanup:hover:not(:disabled) {
+  border-color: rgba(167,139,250,0.28); color: var(--text-accent);
+}
+.btn-cleanup:disabled { opacity: 0.45; cursor: not-allowed; }
+.cleanup-hint { font-size: 9.5px; color: var(--text-muted); }
+</style>

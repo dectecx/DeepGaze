@@ -6,11 +6,13 @@ import ModelConfig from './components/ModelConfig.vue'
 import type { ModelConfig as ModelConfigType } from './components/ModelConfig.vue'
 import BatchResultsGrid from './components/BatchResultsGrid.vue'
 import type { BatchResultItem } from './components/BatchResultsGrid.vue'
+import UploadStoragePanel from './components/UploadStoragePanel.vue'
 import LogViewer from './components/LogViewer.vue'
 import { useLogSocket } from './composables/useLogSocket'
-import { getSystemInfo, uploadImage, runInference, runBatchInference } from './api/deepgaze'
+import { getSystemInfo, getUploadsStatus, uploadImage, runInference, runBatchInference, type UploadsStatus } from './api/deepgaze'
 
-const BATCH_MAX = 20
+const uploadLimits = ref<UploadsStatus | null>(null)
+const storagePanel = ref<InstanceType<typeof UploadStoragePanel> | null>(null)
 
 const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/log`
 const { logs, connected, addLog, clearLogs, onBatchProgress } = useLogSocket(WS_URL)
@@ -100,8 +102,15 @@ async function toggleTheme(e: MouseEvent) {
 }
 
 const hasCuda = ref(false)
+async function loadUploadLimits() {
+  try {
+    uploadLimits.value = await getUploadsStatus()
+  } catch { /* backend may be starting */ }
+}
+
 onMounted(async () => {
   initTheme()
+  await loadUploadLimits()
   try {
     const info = await getSystemInfo()
     hasCuda.value = info.cuda_available
@@ -167,12 +176,43 @@ onBatchProgress((p) => {
   else if (p.status === 'error') applyBatchProgress(p.file_id, 'error', p.error)
 })
 
+function validateFilesBeforeUpload(files: File[]): string | null {
+  const limits = uploadLimits.value
+  if (!limits) return null
+
+  if (files.length > limits.batch_max_files) {
+    return `At most ${limits.batch_max_files} images per batch (selected ${files.length})`
+  }
+
+  const maxFileBytes = limits.max_file_mb * 1024 * 1024
+  const maxTotalBytes = limits.max_total_mb * 1024 * 1024
+  let newBytes = 0
+
+  for (const file of files) {
+    if (file.size > maxFileBytes) {
+      return `"${file.name}" exceeds ${limits.max_file_mb} MB per-file limit`
+    }
+    newBytes += file.size
+  }
+
+  const projected = limits.total_bytes + newBytes
+  if (projected > maxTotalBytes) {
+    const needMb = ((projected - maxTotalBytes) / (1024 * 1024)).toFixed(1)
+    return `Upload would exceed ${limits.max_total_mb} MB storage cap by ~${needMb} MB. Run cleanup first.`
+  }
+
+  return null
+}
+
 async function handleFiles(raw: FileList | File[]) {
   const files = Array.from(raw).filter(f => f.type.startsWith('image/'))
   if (!files.length) return
-  if (files.length > BATCH_MAX) {
-    addLog(`[Error] At most ${BATCH_MAX} images per batch; using the first ${BATCH_MAX}`, 'error')
-    files.splice(BATCH_MAX)
+
+  await loadUploadLimits()
+  const validationError = validateFilesBeforeUpload(files)
+  if (validationError) {
+    addLog(`[Error] ${validationError}`, 'error')
+    return
   }
 
   uploading.value = true
@@ -212,8 +252,11 @@ async function handleFiles(raw: FileList | File[]) {
       }))
       addLog(`[Done] ${uploaded.length} images loaded for batch analysis`)
     }
+    await loadUploadLimits()
+    storagePanel.value?.refresh()
   } catch (e: any) {
-    addLog(`[Error] Upload failed: ${e.message}`, 'error')
+    const msg = e.response?.data?.error ?? e.message
+    addLog(`[Error] Upload failed: ${msg}`, 'error')
   } finally {
     uploading.value = false
   }
@@ -410,6 +453,8 @@ function downloadSaliency() {
               {{ batchMode ? 'Run Batch Analysis' : 'Run Analysis' }}
             </template>
           </button>
+
+          <UploadStoragePanel ref="storagePanel" :on-log="(t, l) => addLog(t, l)" @refreshed="uploadLimits = $event" />
 
           <!-- Log -->
           <LogViewer :logs="logs" @clear="clearLogs" />

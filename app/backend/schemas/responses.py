@@ -61,3 +61,19 @@ class BatchInferResponse(BaseModel):
     completed: int = Field(..., description="Number of successfully processed images")
     failed: int = Field(..., description="Number of failed or missing images")
     total: int
+
+
+class UploadsStatusResponse(BaseModel):
+    file_count: int
+    total_bytes: int
+    max_total_mb: int
+    max_file_mb: int
+    batch_max_files: int
+    usage_percent: float = Field(..., description="Percentage of max total storage used")
+
+
+class CleanupResponse(BaseModel):
+    deleted_count: int
+    freed_bytes: int
+    remaining_count: int
+    remaining_bytes: int

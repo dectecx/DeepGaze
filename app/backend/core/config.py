@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     # Batch inference: max images per /api/infer/batch request
     batch_max_files: int = 20
 
+    # Upload storage and cleanup
+    upload_ttl_hours: float = 24.0
+    upload_cleanup_interval_seconds: int = 3600
+    upload_max_total_mb: int = 100
+    upload_max_file_mb: int = 20
+
     @field_validator("upload_dir", mode="before")
     @classmethod
     def _ensure_upload_dir(cls, v: Path) -> Path:

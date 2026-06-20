@@ -78,6 +78,60 @@ Upload an image and return a `file_id` for subsequent inference.
 }
 ```
 
+**Error responses**
+| Status code | Description |
+|-------------|-------------|
+| 413 | Single file exceeds `upload_max_file_mb` (default 20 MB) |
+| 507 | Storage full; cannot make room within `upload_max_total_mb` (default 100 MB) |
+
+---
+
+### GET /api/uploads/status
+
+Query upload directory usage and configured limits.
+
+**Response**
+```json
+{
+  "file_count": 3,
+  "total_bytes": 5242880,
+  "max_total_mb": 100,
+  "max_file_mb": 20,
+  "batch_max_files": 20,
+  "usage_percent": 5.0
+}
+```
+
+---
+
+### POST /api/uploads/cleanup
+
+Manually delete uploaded files by age, then enforce the total size cap (oldest first).
+
+**Request** (JSON)
+```json
+{ "max_age_minutes": 60 }
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `max_age_minutes` | float (≥ 0) | Delete files older than this many minutes; **0 deletes all uploads** |
+
+**Response**
+```json
+{
+  "deleted_count": 2,
+  "freed_bytes": 3145728,
+  "remaining_count": 1,
+  "remaining_bytes": 2097152
+}
+```
+
+**Automatic cleanup** (background): runs every `upload_cleanup_interval_seconds` (default 3600), removes files older than `upload_ttl_hours` (default 24), then deletes oldest files until total size ≤ `upload_max_total_mb` (default 100).
+
+Configurable via environment variables / `app/backend/.env` (pydantic-settings):  
+`UPLOAD_TTL_HOURS`, `UPLOAD_CLEANUP_INTERVAL_SECONDS`, `UPLOAD_MAX_TOTAL_MB`, `UPLOAD_MAX_FILE_MB`, `BATCH_MAX_FILES`.
+
 ---
 
 ### POST /api/infer

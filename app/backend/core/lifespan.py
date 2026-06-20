@@ -4,12 +4,14 @@ Preloads the default model (IIE + CPU) on startup so the first inference does no
 """
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from app.backend.core.config import settings
 from app.backend.services.model_cache import model_cache
+from app.backend.services.upload_cleanup import run_cleanup
 
 
 @asynccontextmanager
@@ -18,20 +20,23 @@ async def lifespan(app: FastAPI):
     print("[Startup] Initializing DeepGaze Web API...")
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
 
-    # Warm up default model (background task, non-blocking startup)
-    import asyncio
     asyncio.create_task(_warmup())
+    cleanup_task = asyncio.create_task(_cleanup_loop())
 
     yield
 
     # ── Shutdown ──────────────────────────────────────────────
+    cleanup_task.cancel()
+    try:
+        await cleanup_task
+    except asyncio.CancelledError:
+        pass
     print("[Shutdown] Clearing model cache...")
     model_cache.clear()
 
 
 async def _warmup():
     """Preload default model in thread pool"""
-    import asyncio
     try:
         await asyncio.to_thread(
             model_cache.get,
@@ -41,3 +46,21 @@ async def _warmup():
         print(f"[Startup] Warmup complete: DeepGaze{settings.default_model} on {settings.default_device}")
     except Exception as e:
         print(f"[Startup] Warmup failed (non-fatal): {e}")
+
+
+async def _cleanup_loop():
+    """Periodically remove expired uploads and enforce storage cap."""
+    interval = max(settings.upload_cleanup_interval_seconds, 60)
+    print(f"[Startup] Upload cleanup every {interval}s (TTL {settings.upload_ttl_hours}h, cap {settings.upload_max_total_mb} MB)")
+
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            result = await asyncio.to_thread(run_cleanup)
+            if result.deleted_count:
+                print(
+                    f"[cleanup] Removed {result.deleted_count} file(s), "
+                    f"freed {result.freed_bytes / (1024 * 1024):.1f} MB"
+                )
+        except Exception as e:
+            print(f"[cleanup] Periodic cleanup failed: {e}")

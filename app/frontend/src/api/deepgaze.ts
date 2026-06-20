@@ -75,6 +75,22 @@ export interface SystemInfo {
   torch_version: string
 }
 
+export interface UploadsStatus {
+  file_count: number
+  total_bytes: number
+  max_total_mb: number
+  max_file_mb: number
+  batch_max_files: number
+  usage_percent: number
+}
+
+export interface CleanupResponse {
+  deleted_count: number
+  freed_bytes: number
+  remaining_count: number
+  remaining_bytes: number
+}
+
 // ── API functions ─────────────────────────────────────────────
 
 export async function getHealth(): Promise<{ status: string }> {
@@ -101,5 +117,15 @@ export async function runInference(payload: InferRequest): Promise<InferResponse
 
 export async function runBatchInference(payload: BatchInferRequest): Promise<BatchInferResponse> {
   const { data } = await api.post<BatchInferResponse>('/infer/batch', payload)
+  return data
+}
+
+export async function getUploadsStatus(): Promise<UploadsStatus> {
+  const { data } = await api.get<UploadsStatus>('/uploads/status')
+  return data
+}
+
+export async function cleanupUploads(maxAgeMinutes: number): Promise<CleanupResponse> {
+  const { data } = await api.post<CleanupResponse>('/uploads/cleanup', { max_age_minutes: maxAgeMinutes })
   return data
 }

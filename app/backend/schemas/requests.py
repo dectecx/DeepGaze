@@ -31,3 +31,11 @@ class BatchInferRequest(BaseModel):
     pixel_per_dva: float = Field(35.0, gt=0, description="Pixels per degree of visual angle (required for MSDB)")
     fixations: list[FixationPoint] = Field(default_factory=list, description="Fixation history (used by III model)")
     overlay_alpha: float = Field(0.5, ge=0.0, le=1.0, description="Saliency overlay opacity (0 = original only, 1 = full saliency)")
+
+
+class CleanupRequest(BaseModel):
+    max_age_minutes: float = Field(
+        ...,
+        ge=0,
+        description="Delete files older than this many minutes; 0 deletes all uploads",
+    )
