@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { Fixation } from './ImageCanvas.vue'
+
 export interface InferHistoryItem {
   id: string
   filename: string
@@ -12,6 +14,7 @@ export interface InferHistoryItem {
   height: number
   nativeWidth: number
   nativeHeight: number
+  fixations: Fixation[]
 }
 
 defineProps<{

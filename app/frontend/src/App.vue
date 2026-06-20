@@ -199,6 +199,7 @@ function selectHistory(id: string) {
   saliencyRawSrc.value = item.saliencyRaw
   inferredW.value = item.width
   inferredH.value = item.height
+  fixations.value = [...item.fixations]
   viewTab.value = item.saliency ? 'saliency' : 'original'
 }
 
@@ -351,6 +352,7 @@ async function runInfer() {
       height: data.height,
       nativeWidth: imageW.value,
       nativeHeight: imageH.value,
+      fixations: config.value.model === 'III' ? [...fixations.value] : [],
     })
     addLog('[Done] Saliency map generated')
   } catch (e: any) { addLog(`[Error] ${e.response?.data?.error ?? e.message}`, 'error')
@@ -396,6 +398,7 @@ async function runBatchInfer() {
           height: item.height ?? upload?.height ?? 0,
           nativeWidth: upload?.width ?? item.width ?? 0,
           nativeHeight: upload?.height ?? item.height ?? 0,
+          fixations: [],
         })
       }
     }
